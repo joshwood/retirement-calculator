@@ -1,0 +1,155 @@
+/* The editor occupies the same workspace as the reports. Its draft stays in
+   the page until the user explicitly applies or discards the changes. */
+.edit-form {
+  display:grid;
+  gap:16px;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  margin:0;
+  scroll-padding-bottom:85px;
+  container-name:editor;
+  container-type:inline-size;
+}
+.edit-form :is(input,select,button) {scroll-margin-block:88px}
+.edit-block,.edit-intro,.edit-detail {display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+.edit-grid {display:grid;gap:14px 18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.edit-grid:has(> :nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.edit-field {display:flex;flex-direction:column;gap:6px;min-width:0;font-weight:600;font-size:.875rem;line-height:1.35;color:var(--ink)}
+.edit-control {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  background:white;
+  border:1px solid #bfccd4;
+  border-radius:6px;
+  color:var(--muted);
+  font-weight:400;
+  transition:border-color .12s;
+}
+.edit-control:hover {border-color:#879eac}
+.edit-control:focus-within {border-color:var(--teal);box-shadow:0 0 0 2px #16857523}
+.edit-control:has(input:user-invalid) {border-color:#b45330}
+.edit-control>span:first-child {padding-left:11px}
+.edit-control>span:last-child {padding-right:11px}
+.edit-control :is(input,select) {
+  display:block;
+  min-width:0;
+  height:38px;
+  color:var(--ink);
+  background-color:transparent;
+  border:0;
+  border-radius:6px;
+  padding:0 11px;
+  outline:0;
+  box-shadow:none;
+  font:inherit;
+  font-size:1rem;
+  font-variant-numeric:tabular-nums;
+  flex:1 1 0;
+  width:100%;
+}
+.edit-control select {padding-right:34px;text-overflow:ellipsis}
+.edit-control input[type=number] {-moz-appearance:textfield;appearance:textfield}
+.edit-control input[type=number]::-webkit-inner-spin-button,
+.edit-control input[type=number]::-webkit-outer-spin-button {-webkit-appearance:none;margin:0}
+.edit-control input[type=month]::-webkit-date-and-time-value {text-align:left}
+.edit-hint,.edit-help,.edit-empty,.edit-stats span,.edit-caption>span,.edit-count,.edit-bar [data-state] {color:var(--muted);font-size:.875rem;font-weight:400;line-height:1.45}
+.edit-hint {font-size:.8125rem}
+.edit-form [data-update]:empty {display:none}
+.edit-form [data-update] .warn {margin-top:8px}
+.edit-form .between,.edit-form .row {flex-wrap:wrap}
+.edit-form .between h2 {display:flex;align-items:center;gap:9px}
+.edit-count {font-weight:600;border-radius:6px;background:var(--bg);padding:1px 8px}
+.edit-check {display:flex;align-items:flex-start;gap:9px;cursor:pointer;line-height:1.45;font-size:.9375rem}
+.edit-check input {height:18px;width:18px;accent-color:var(--teal);margin:2px 0 0;flex-shrink:0}
+.edit-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 16px;background:var(--bg);border-radius:7px;align-items:start}
+.edit-stats>div {display:grid;gap:3px}
+.edit-stats strong {font-size:1rem;font-variant-numeric:tabular-nums}
+.edit-divider {border-top:1px solid var(--line);padding-top:15px}
+.edit-callout {border-radius:6px;background:var(--bg);padding:11px 13px;font-size:.875rem;color:var(--ink);line-height:1.5;font-variant-numeric:tabular-nums}
+.edit-callout span {margin:0 4px}
+.edit-empty {padding:18px 20px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.edit-item {border-top:1px solid var(--line);scroll-margin-block:84px}
+.edit-top {display:flex;align-items:center;gap:12px;padding:0 14px 0 0}
+.edit-top:has([aria-expanded="true"]) {background:#f0f8f7}
+.edit-top:hover {background:#f4f8fa}
+.edit-toggle {
+  display:flex;
+  flex:1;
+  align-items:center;
+  text-align:left;
+  min-width:0;
+  padding:13px 6px 13px 20px;
+  gap:12px;
+  font:inherit;
+  background:none;
+  border:0;
+  line-height:1.4;
+  cursor:pointer;
+  color:var(--ink)
+}
+.edit-toggle>svg {color:var(--muted);flex-shrink:0;transition:transform .15s}
+.edit-toggle[aria-expanded=true]>svg {color:var(--teal);transform:rotate(90deg)}
+.edit-summary {display:flex;justify-content:space-between;align-items:center;gap:14px;min-width:0;flex:1}
+.edit-caption {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.edit-caption b {font-size:1rem;font-weight:600}
+.edit-summary strong {font-weight:600;font-variant-numeric:tabular-nums;font-size:.9375rem}
+.edit-actions {display:flex;align-items:center;gap:1px}
+.edit-actions .btn.icon {height:32px;width:32px;min-height:0;padding:0;color:var(--muted)}
+.edit-actions .btn.icon:hover:not(:disabled) {background:#e2edea;color:var(--teal)}
+.edit-actions [data-edit-action=remove].btn.icon:hover {background:#f7eae7;color:#9f382c}
+.edit-detail {padding:17px 20px 20px;border-top:1px solid var(--line)}
+.edit-detail[hidden] {display:none}
+.edit-shortcuts .btn {font-size:.875rem}
+.edit-bar {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  justify-content:flex-end;
+  padding:12px 15px;
+  background:white;
+  position:sticky;
+  z-index:4;
+  bottom:10px;
+  box-shadow:0 3px 12px #10293b0d;
+}
+.edit-bar [data-state] {margin-right:auto}
+.edit-bar:has([type=submit]:enabled) {border-color:#9ac9bd;box-shadow:0 4px 15px #10293b18}
+.edit-bar:has([type=submit]:enabled) [data-state] {color:var(--teal);font-weight:600}
+@container editor (max-width:790px) {
+  .edit-grid,.edit-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .edit-help,.edit-empty {line-height:1.5}
+  .edit-grid:has(> :nth-child(3):last-child)>.edit-field:first-child {grid-column:1/-1}
+}
+@container editor (max-width:590px) {
+  .edit-top {display:block;padding:0}
+  .edit-toggle {width:100%;padding:12px 14px;gap:9px}
+  .edit-summary {flex-wrap:wrap;gap:5px 12px}
+  .edit-actions {justify-content:flex-end;gap:4px;padding:0 10px 7px}
+  .edit-actions .btn.icon {width:36px;height:34px}
+  .edit-bar {gap:5px;padding:10px;bottom:5px}
+  .edit-bar [data-state] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .edit-detail,.edit-block,.edit-intro {padding:15px}
+}
+@container editor (max-width:480px) {
+  .edit-grid,.edit-grid:has(> :nth-child(2):last-child) {grid-template-columns:minmax(0,1fr)}
+  .edit-bar {justify-content:space-between;flex-wrap:wrap}
+  .edit-control :is(input,select) {height:42px}
+}
+.edit-age {min-width:0}
+.edit-age[open] {flex-basis:100%}
+.edit-age summary {font-size:.875rem;font-weight:600;cursor:pointer;color:var(--teal);padding:7px 0}
+.edit-age-fields {display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.edit-age-fields .edit-field {width:92px}
+.edit-age-fields .edit-help {align-self:center;margin-top:20px}
+.edit-phase-age {border:0;padding:0;margin:0;min-width:0}
+.edit-phase-age legend {padding:0;margin-bottom:6px;font-size:.875rem;line-height:1.35;font-weight:600}
+.edit-phase-age>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.edit-stage-info {display:grid;gap:8px;background:var(--bg);padding:12px 14px;border-radius:7px}
+.edit-stage-dates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.edit-stage-dates>div {display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:.875rem}
+.edit-stage-dates span {color:var(--muted)}
+@container editor (max-width:520px) {
+  .edit-stage-dates {grid-template-columns:minmax(0,1fr)}
+  .edit-phase-age>div {grid-template-columns:minmax(0,1fr) minmax(90px,1fr)}
+}

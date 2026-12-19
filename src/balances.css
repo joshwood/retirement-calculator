@@ -1,0 +1,58 @@
+.ab{scroll-margin-top:80px;container-type:inline-size}
+.ab .ab-keys{display:flex;gap:7px;flex-wrap:wrap;align-items:stretch}
+.ab .ab-keys button,.ab .ab-name{display:flex;align-items:center;gap:7px;text-align:left}
+.ab .ab-keys button{
+  background:#f7f9fb;border:1px solid var(--line);border-radius:6px;min-height:33px;padding:5px 9px;
+  color:var(--ink);max-width:100%;font-size:.875rem
+}
+.ab .ab-keys button[aria-pressed=false]{background:white;color:var(--muted);text-decoration:line-through}
+.ab .ab-keys button[aria-pressed=false] .dot{opacity:.4}
+.ab .ab-keys button[aria-pressed=true]:disabled{opacity:1}
+.ab .ab-keys button:hover:not(:disabled){border-color:#8296a9;background:#f1f7f8}
+.ab .ab-keys button[data-all]{color:var(--teal);font-weight:600;border-color:transparent;background:transparent}
+.ab .ab-keys button span,.ab .ab-name span{overflow-wrap:anywhere;white-space:normal;min-width:0}
+.ab .ab-keys button strong{font-size:.8125rem;min-width:62px;text-align:right;white-space:nowrap}
+.ab .ab-keys button strong:empty{display:none}
+.ab .ab-plot{height:clamp(248px,27vh,360px);cursor:crosshair;touch-action:pan-y}
+.ab .ab-control{display:flex;align-items:center;gap:12px}
+.ab .ab-control input{flex:1;min-width:70px;cursor:pointer;accent-color:var(--teal);padding:0;border:0;margin:0}
+.ab .ab-control label{min-width:139px;font-size:.875rem;font-weight:600}
+.ab .ab-table{overflow:hidden}
+.ab .ab-table .scroll{max-height:520px}
+.ab .ab-table th,.ab .ab-table td{padding:9px clamp(8px,1vw,16px)}
+.ab .ab-table td:first-child{max-width:225px}
+.ab .ab-table tbody td{vertical-align:middle}
+.ab .ab-table .ab-name{font-weight:600;max-width:100%;min-width:115px}
+.ab button.ab-name,.ab .ab-jump{color:var(--teal);font-weight:600}
+.ab .ab-jump{text-align:right}
+.ab .ab-jump small{display:block;font-size:.78rem;font-weight:400;color:var(--muted);margin-top:2px}
+.ab .ab-jump:hover,.ab button.ab-name:hover{text-decoration:underline}
+.ab .ab-empty button{color:#ac3d27}
+.ab .ab-floor button,.ab .ab-near button{color:#985607}
+.ab .ab-idle{color:var(--muted)}
+.ab .ab-spark{display:block;margin:3px 0 0 17px}
+.ab .ab-subhead{padding:16px 19px}
+.ab .ab-subhead .textbtn{font-size:.875rem}
+.ab .ab-caption{padding:13px 19px;border-top:1px solid var(--line)}
+.ab [data-activity]>p{padding:0 19px 15px}
+.ab select{max-width:100%}
+@container (max-width:760px){
+  .ab .ab-subhead{flex-wrap:wrap;gap:5px}
+  .ab .ab-table th:first-child,.ab .ab-table td:first-child{position:sticky;left:0;max-width:145px;box-shadow:1px 0 var(--line);z-index:1}
+  .ab .ab-table th:first-child{z-index:2}
+  .ab .ab-table td:first-child{background:#fff}
+}
+@container (max-width:510px){
+  .ab .ab-keys{gap:5px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ab .ab-keys button{font-size:.82rem;flex-wrap:wrap;gap:2px 6px;padding:6px}
+  .ab .ab-keys button span{max-width:calc(100% - 16px)}
+  .ab .ab-keys button strong{display:block;width:100%;text-align:left;padding-left:16px}
+  .ab .ab-keys button[data-all]{grid-column:1/-1;justify-content:start;padding:0;min-height:22px}
+  .ab .ab-control{display:grid;grid-template-columns:1fr auto;gap:9px}
+  .ab .ab-control input{grid-column:1/-1;grid-row:1;width:100%}
+  .ab .ab-control label{min-width:0}
+  .ab .ab-control .btn{padding:5px 8px}
+  .ab .ab-control .btn svg{display:none}
+  .ab .ab-plot{min-height:210px;height:210px}
+  .ab .ab-subhead,.ab .ab-caption{padding:12px}
+}

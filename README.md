@@ -1,33 +1,28 @@
-# retirement-calculator
+# Retirement Planner
 
-A browser-only retirement savings projection built with React, TypeScript and Vite. Default amounts are fictional examples, not personal financial information.
+A static U.S. retirement cash-flow planner for one account owner with optional joint filing. The opening example and all 50 scenarios are fictional. The app uses no external packages, services, analytics, AI or online data feeds. Calculations run in memory.
+
+## Using the planner
+
+1. Open an example or create a new plan. Enter a projection start, retirement month and end age. Apply changes on each page.
+2. Provide your account balances, cost or contribution basis, nominal rates and early access assumptions. For a cash reserve, set the annual simple interest rate, protected principal and interest payout option.
+3. Schedule pensions, Social Security, other income, healthcare and extra spending. Specify an inflation-linked budget, custom guardrails or a percentage policy. Enable separate early and later targets in Spending.
+4. Check Early access for gaps before age 59½ and compare retirement dates. Review taxes and the Withdrawal guide for specific years and months. Stress tests include seven market and inflation paths, custom inputs and a fixed-budget search.
+5. Inspect month-end balances, depletion, peak drawdowns and protected reserves in Account balances. Try the Cash bridge, later shortfall example in Stress tests to see how a market loss affects the first funding gap.
+6. Use Compare plans to pin a temporary reference, then edit the active plan or load an example.
+7. Export a JSON snapshot to resume later, a monthly or annual CSV ledger, or a printable guide. Treat saved financial documents as private. The offline HTML export contains only the program and examples.
+
+## Privacy boundary
+
+There is no application server or database. The deployed HTML has a single hashed script, inline CSS, embedded icons and a restrictive content policy. The app contains no request or telemetry code and puts nothing in URLs or browser storage. The hosting platform handles ordinary requests and authentication. Browser extensions, devices, printers and saved exports are external to the planner. Clearing the session resets the plan, comparison and undo history. File import parses and validates the user's selected file locally.
 
 ## Development
 
-Requires Node.js 24+ and npm.
+Use Node 24. Run npm test and npm run build. No dependencies are needed. The build packages the named ES modules found from src/main.js, checks the inline script and content policy, then creates dist/index.html. It embeds the separately assembled, clean offline application for direct download without any live plan inputs. Only dist is served. The source manifest retains the original private Site identity.
 
-```sh
-npm ci
-npm run dev
-npm test
-npm run typecheck
-npm run build
-npm run preview
-```
+- src/model.js defines amounts, month keys and account types. src/validate.js and src/legacy.js validate snapshots. Version 4 adds individual January 1 tax flags and brokerage income shares. Version 3 files retain their two spending targets. Older files preserve the original qualified yield assumption. The January 1 tax option defaults off for month-only files. Version 2 files retain their single target. Version 1 migration presents assumptions and src/review.js requests explicit decisions for incompatible settings before replacement.
+- src/engine.js handles monthly account values, access, tax funding, spending and annual aggregation. src/tax.js provides U.S. tax and RMD tables. src/sepp.js illustrates single-life fixed amortization.
+- src/guide.js renders the cash-flow guide, annual tax detail and print document. src/bridge.js and src/analysis.js use the same engine for comparisons. src/files.js emits JSON and CSV.
+- See How it works in the application for timing, equations, assumptions and source names. See ROADMAP.md for scope and reference URLs. The CSV dividends and paidDividends fields retain their historical names for total brokerage distributions. Ordinary and qualified amounts, basis returned, capital gain above basis, and end basis have separate columns.
 
-## Calculation assumptions
-
-- Starting balance grows monthly; a constant contribution is added at each month's end.
-- The entered return is an effective annual return. Monthly return is `expm1(log1p(annualReturn / 100) / 12)`.
-- Growth is reinvested. Annual rows are captured after each year's twelfth contribution; year zero is the initial balance.
-- USD amounts are rounded only for display. Negative returns and negative growth are supported.
-- No inflation, fees, taxes, withdrawals, market volatility or asset allocation are modeled. This is an educational illustration, not financial advice or guaranteed performance.
-- Years must be an integer from 0 to 80; annual returns may range from -99% to 30%. Starting balance is limited to $1 billion and monthly contributions to $10 million to keep inputs bounded.
-
-## Privacy
-
-All calculations run locally in the browser. There is no application backend, analytics, browser storage, database, account connection or transmission of input values. Refreshing resets the fictional example. The host can process ordinary site requests independently of the calculator.
-
-## Source and deployment
-
-This GitHub repository is the source of truth. The privately deployed Site uses an explicit copy of the reviewed application source in its separate managed source repository. There is no automatic GitHub-to-Sites sync. Future changes must be copied, checked, built and published explicitly. The `.openai/hosting.json` manifest identifies the Site and static `dist` output; it contains no credentials. Site access and GitHub repository visibility are separate settings.
+This repository is the Site-managed edition. Publishing this version does not update a separate GitHub repository or merge any pull requests.
