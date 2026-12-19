@@ -107,7 +107,7 @@ export function migrate(input) {
   const retire = Math.max(start,firstFull(p.birthDate)+p.retirementAgeMonths)
   check(retire < end, 'The original projection ends before retirement. Use a longer projection to import it.')
   const offset = Math.floor(retire/12)-p.startYear
-  const next = {...plan, name:'Imported plan', start:iso(start), birth, retire:iso(retire),
+  const next = {...plan, name:'Imported plan', start:iso(start), birth, jan1:p.birthDate.endsWith('-01-01'), retire:iso(retire),
     endAge:p.startYear+p.years-birthYear, salary:p.salary, filing:p.filing, state:0,
     inflation:p.inflation, health:0, medicare:0, magi:p.magiTarget,
     strategy:p.strategy==='magi'?'magi':'custom',
@@ -122,7 +122,7 @@ export function migrate(input) {
       ? 'Portfolio spending resets on retirement anniversaries. Separate healthcare amounts start at zero.'
       : 'Annual spending is converted to monthly retirement dollars. Healthcare stays inside that budget unless you separate it.',
     p.strategy==='magi'
-      ? 'MAGI is now a flexible target before age 65. Withdrawals can exceed it to fund spending.'
+      ? 'MAGI is now a flexible annual target in years with retired months before 65. Withdrawals can exceed it to fund spending.'
       : 'Custom account order preserves the original cash, taxable, Roth and pretax priority.',
   ]
   if (birthDay!==1 || retire%12!==0)

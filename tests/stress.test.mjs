@@ -32,7 +32,7 @@ test('level budget in each scenario covers the full plan and the next dollar fai
     assert.notEqual(amount,null)
     for(const spend of [amount,amount+1]){
       const x=project({...p,mode:'fixed',split:false,spend},options)
-      assert.equal(x.ending>=1000&&!x.months.some(m=>Math.max(m.gap,m.seppGap,m.rmdGap)>.005),spend===amount)
+      assert.equal(x.ending>=1000&&!x.months.some(m=>Math.max(m.gap,m.rmdGap)>.005),spend===amount)
     }
   }
   assert.equal(snapshot(p),original)
@@ -51,13 +51,15 @@ test('zero-interest cash covers every early month even when later spending runs 
   assert.ok(early.every(m=>m.interest===0&&m.accounts[1].draw===0&&m.gap===0))
   assert.equal(project({...demo,laterSpend:4000},paths.at(-1)).firstGap,null)
 })
-test('missed required payments count even when cash covers spending',()=>{
+test('a missed SEPP payment stays visible while other funds cover the budget',()=>{
   const p={...simple,accounts:[cash,{...cash,name:'Dedicated',type:'sepp',balance:600,sepp:1200}]}
   const missed=project(p).months.find(m=>m.seppGap>0)
   assert.equal(missed.date,'2027-07')
   assert.equal(missed.seppGap,100)
   assert.equal(missed.gap,0)
-  assert.equal(solveSpending(p,{},0),null)
+  assert.equal(solveSpending(p,{},0),1050)
+  assert.equal(project(p).firstSeppShortfall.date,'2027-07')
+  assert.equal(project(p).firstGap,null)
 })
 test('printed and CSV timing reflect actual phases and exclude analysis',()=>{
   const x=project(simple)

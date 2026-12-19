@@ -42,6 +42,7 @@ function milestones(p,result){
     ...p.expenses.map(e=>[e.start,e.name+' begins']),
     [first(result.months,r=>present(r.rmd)),'First RMD'],
     [first(result.months,r=>present(r.gap)),'First funding gap'],
+    [result.firstSeppShortfall?.date,'First SEPP schedule shortfall'],
     [first(result.months,r=>r.guard?.after<r.guard?.before),'First spending cut'],
     [result.months.at(-1).date,'Plan ends']
   ]
@@ -79,7 +80,7 @@ function actionNotes(p,y,r,rows){
   if(y===undefined)throw Error('Select a modeled year.')
   if(y.year===+p.start.slice(0,4)&&!p.start.endsWith('-01'))warnings.push('This opening year omits earlier income and taxes.'+(y.rmd>0?' The RMD estimate uses the starting balance and assumes no earlier payments. Verify the prior December balance and actual distributions.':''))
   if(present(r.gap))warnings.push('Unfunded amount of '+money(r.gap)+'. Revisit spending or accessible funds before following this schedule.')
-  if(present(r.seppGap))warnings.push('SEPP payments fall short by '+money(r.seppGap)+'. Review the dedicated IRA before taking action.')
+  if(present(r.seppGap))warnings.push('The dedicated IRA pays '+money(r.seppGap)+' less than scheduled. Only amounts left uncovered after other withdrawals count as funding gaps. Verify the SEPP schedule separately.')
   if(present(r.rmdGap))warnings.push('Required distributions fall short by '+money(r.rmdGap)+'. Check balances and timing.')
   if(y.magiExceeded)warnings.push(y.year+' ACA MAGI of '+money(y.tax.magi)+' exceeds the '+money(p.magi)+' target.')
   const active=rows.filter(m=>r===y||m===r)
@@ -130,7 +131,7 @@ function cashLedger(p,y,r,rows){
     <div class="g-focus"><span class="small muted">Gross withdrawals</span><strong>${money(r.withdrawals)}</strong></div></div>
     <div class="g-two">
       <section><h3>Cash to collect</h3>
-        <dl>${inflows}${paid}${item('Brokerage dividends paid out',r.paidDividends)}
+        <dl>${inflows}${paid}${item('Brokerage payouts',r.paidDividends)}
         ${proceeds||'<div class="g-empty">No account withdrawals this period.</div>'}
         ${total('Available cash',moneyIn)}</dl>
       </section>
@@ -152,7 +153,7 @@ function schedule(y,rows,m){
       <td>${amt(income(r))}</td><td>${amt(yieldPaid(r))}</td><td><strong>${money(r.withdrawals)}</strong></td>
       <td>${amt(r.spending)}</td><td>${amt(r.taxes)}</td><td>${amt(r.saved)}</td><td class="bad">${amt(r.gap)}</td><td>${money(r.balance)}</td></tr>`),
      '<tfoot><tr><th scope="row">'+y.year+'</th>'+[income(y),yieldPaid(y),y.withdrawals,y.spending,y.taxes,y.saved,y.gap,y.balance].map(n=>'<td>'+money(n)+'</td>').join('')+'</tr></tfoot>')}
-  <div class="g-foot muted small">Income combines pensions, Social Security and other payments. Paid yield includes spendable interest and dividends. Salary stays outside this schedule.</div></section>`
+  <div class="g-foot muted small">Income combines pensions, Social Security and other payments. Paid yield includes spendable interest and brokerage payouts. Salary stays outside this schedule.</div></section>`
 }
 function accounts(p,r){
   if(!r.accounts.length&&!r.buffer&&!r.bufferDraw&&!r.saved)return ''
@@ -214,7 +215,7 @@ function taxDetail(p,result,y){
   const margin=p.magi-t.magi
   const actualDed=Math.min(t.deduction,t.agi)
   const pretax=sum(y.accounts.filter((a,i)=>['ira','work','sepp'].includes(p.accounts[i].type)),a=>a.draw)
-  const taxableIncome=y.ordinary-y.salary-y.interest-pretax
+  const taxableIncome=y.ordinary-y.salary-y.interest-y.ordinaryYield-pretax
   const summary=covered?`<div class="${y.magiExceeded?'warn':'note'} g-notes">${icon(y.magiExceeded?'alert':'info')}<div><b>ACA MAGI is ${Math.abs(margin)<.005?'at':money(Math.abs(margin))+(margin<0?' above':' below')} your ${money(p.magi)} target.</b> This compares full modeled tax-year income with your target. It does not estimate subsidies.</div></div>`:''
   return `<section class="panel">
     <div class="g-head between">${yearControls(result,y)}<div class="small muted">${p.filing==='joint'?'Married filing jointly':'Single'} · ${phase(y)}${partial(y)}</div></div>
@@ -222,10 +223,14 @@ function taxDetail(p,result,y){
       <section><h3>Income and deductions</h3><dl>
         ${line('Ordinary income before Social Security',money(y.ordinary))}
         ${item('Including cash interest',y.interest,'g-sub')}
+        ${item('Including ordinary brokerage income',y.ordinaryYield,'g-sub')}
         ${item('Including salary',y.salary,'g-sub')}
         ${item('Including pretax withdrawals',pretax,'g-sub')}
         ${item('Including taxable pension and other payments',taxableIncome,'g-sub')}
         ${line('Long-term gains and qualified dividends',money(y.gains))}
+        ${item('Including qualified dividends',y.qualifiedYield,'g-sub')}
+        ${item('Including distributions above basis',y.excessROC,'g-sub')}
+        ${item('Return of capital excluded from income',y.returnedBasis,'g-sub')}
         ${line('Taxable Social Security',money(t.taxableSS))}
         ${total('Adjusted gross income',t.agi)}
         ${line('Deductions used',money(-actualDed))}
@@ -256,7 +261,7 @@ export function renderTaxes(root,p,result){
     ${heading('Lifetime tax estimate',p.start.slice(0,4)+'–'+years.at(-1).year+' · Nominal dollars')}
     <div class="g-metrics">${metric('Federal tax',money(federal))}${metric('State tax',money(state))}
     ${metric('Paid on wages',money(wage))}${metric('Plan tax reserve',money(result.taxes))}</div>
-    <div class="g-foot muted small">Federal and state tax less wage-only tax, including any unmet reserve. ${p.magi?flags.length+' retired tax year'+(flags.length===1?'':'s')+' above target before age 65.':''}</div></section>`
+    <div class="g-foot muted small">Federal and state tax less wage-only tax, including any unmet reserve. ${p.magi?flags.length+' retired tax year'+(flags.length===1?'':'s')+' above target in years with pre-65 coverage.':''}</div></section>`
   function draw(y,focus){
     root.innerHTML=`<div class="guide stack">${summary}
       <div class="stack g-detail">${taxDetail(p,result,y)}</div>
@@ -296,20 +301,21 @@ function planPrint(p,result){
     <p>Retirement withdrawal guide · ${dateLabel(p.start)} – ${dateLabel(result.months.at(-1).date)} · Nominal US dollars</p>
     <h2>Plan settings</h2>
     <p>Retirement starts ${dateLabel(p.retire)} (${when(p,p.retire).toLowerCase()}). Assets at retirement are ${money(result.atRetirement)}. Projected final balance is ${money(result.ending)}.
-    ${result.firstGap?'<b>First funding gap in '+dateLabel(result.firstGap.date)+'. Total unfunded amount is '+money(result.gap)+'.</b>':'No modeled funding gap.'}</p>
+    ${result.firstGap?'<b>First funding gap in '+dateLabel(result.firstGap.date)+'. Total unfunded amount is '+money(result.gap)+'.</b>':'No modeled funding gap.'}
+    ${result.firstSeppShortfall?'<b>SEPP distributions fall below schedule in '+dateLabel(result.firstSeppShortfall.date)+'. Review this separately from spending gaps.</b>':''}</p>
     <p>${modes[p.mode]}. ${p.split?targets+(p.mode==='fixed'?'':' Each phase restarts the annual review cycle.'):(p.mode==='percent'?pct(p.percent)+' of assets each year':money(p.spend)+' a month at retirement')+'.'} Healthcare adds ${money(p.health)} before age 65 and ${money(p.medicare)} from 65 in retirement dollars. Inflation is ${pct(p.inflation)}. ${guard}</p>
-    <p>Withdrawal order · ${strategies[p.strategy]}. Use surplus cash first. ${p.filing==='joint'?'Joint':'Single'} filing, ${pct(p.state)} flat state tax, ${money(p.salary)} gross annual salary while working. ${p.magi?'Pre-65 ACA MAGI target of '+money(p.magi)+'.':''}</p>
+    <p>Withdrawal order · ${strategies[p.strategy]}. Use surplus cash first. ${p.filing==='joint'?'Joint':'Single'} filing, ${pct(p.state)} flat state tax, ${money(p.salary)} gross annual salary while working. ${p.jan1?'January 1 birthday for owner deductions. ':''}${p.spouseJan1?'January 1 birthday for spouse deductions. ':''}${p.magi?'Annual ACA MAGI target for years with pre-65 retirement of '+money(p.magi)+'.':''}</p>
     <h2>Opening accounts</h2>
     ${p.accounts.length?paperTable(['Account','Type','Balance','Monthly adds','Growth','Yield','Access and basis'],p.accounts.map(a=>[
       esc(a.name),accountTypes[a.type],money(a.balance),money(a.contribution),a.type==='cash'?'—':pct(a.growth),pct(a.yield),
-      ({cash:money(a.floor)+' floor, interest '+(a.payout?'paid out':'held'),brokerage:money(a.basis)+' basis',ira:'Age 59½',
+      ({cash:money(a.floor)+' floor, interest '+(a.payout?'paid out':'held'),brokerage:money(a.basis)+' basis · '+pct(a.ordinaryPct)+' ordinary, '+pct(a.rocPct)+' return of capital, '+pct(100-(a.ordinaryPct+a.rocPct))+' qualified',ira:'Age 59½',
       work:a.rule55&&+p.retire.slice(0,4)>=+p.birth.slice(0,4)+55?'Rule of 55 assumed':'Retirement and 59½',roth:money(a.basis)+' basis, first year '+a.firstYear,
       sepp:money(a.sepp)+'/yr until '+dateLabel(iso(Math.max(month(p.birth)+714,month(p.retire)+60)-1))})[a.type]
     ]),[0,1,6]):'<p>No accounts.</p>'}
     ${p.incomes.length?'<h2>Income schedule</h2>'+paperTable(['Source','Type','Monthly','Start','End','COLA','Taxable'],p.incomes.map(a=>[esc(a.name),incomeTypes[a.type],money(a.amount),dateLabel(a.start),dateLabel(a.end),pct(a.cola),a.type==='ss'?'Calculated':pct(a.taxable)]),[0,1]):''}
     ${p.expenses.length?'<h2>Additional spending</h2>'+paperTable(['Expense','Monthly','Start','End','Annual increase'],p.expenses.map(a=>[esc(a.name),money(a.amount),dateLabel(a.start),dateLabel(a.end),pct(a.cola)]),[0]):''}
     <h2>First retirement month · ${dateLabel(p.retire)}</h2>
-    <p>Plan for ${money(retirement.spending)} in spending and ${money(retirement.taxes)} in taxes. Collect ${money(income(retirement))} in income and ${money(yieldPaid(retirement))} in paid interest and dividends. Gross withdrawals total ${money(retirement.withdrawals)}. ${present(retirement.gap)?'<b>Funding gap of '+money(retirement.gap)+'.</b>':''}</p>
+    <p>Plan for ${money(retirement.spending)} in spending and ${money(retirement.taxes)} in taxes. Collect ${money(income(retirement))} in income and ${money(yieldPaid(retirement))} in paid interest and brokerage payouts. Gross withdrawals total ${money(retirement.withdrawals)}. ${present(retirement.gap)?'<b>Funding gap of '+money(retirement.gap)+'.</b>':''}</p>
     <p>These are deterministic estimates, not guaranteed outcomes or personalized tax instructions. Check actual dates, prior balances, plan permissions and tax treatment before moving money. Keep this copy private.</p>`
 }
 function printedMoves(p,r){
@@ -328,7 +334,7 @@ function printedAlerts(y){
   const flags=[]
   if(present(y.gap))flags.push('Gap '+money(y.gap))
   if(present(y.rmdGap))flags.push('Missed RMD '+money(y.rmdGap))
-  if(present(y.seppGap))flags.push('Missed SEPP '+money(y.seppGap))
+  if(present(y.seppGap))flags.push('SEPP shortfall '+money(y.seppGap))
   if(y.magiExceeded)flags.push('MAGI over target')
   return flags.join(' · ')
 }
@@ -352,7 +358,7 @@ export function printGuide(p,result){
     <p>Use the monthly schedule in the app for timing. Gross withdrawals include RMDs, 72(t) payments and surplus cash draws. Never add those again. Interest is taxed as earned, including amounts held in cash. Tax reserves exclude taxes covered by wages.</p>
     <p>Before age 59½, verify employer exceptions and Roth basis. Changing a 72(t) schedule can cause retroactive additional tax and interest. Values round to whole dollars. Do not use rounded figures for 72(t) payments. Verify exact annual amounts and timing with the custodian, and review valuations with a qualified professional.</p>
     <h2 class="g-page">Annual cash flow</h2>
-    <p>Income includes pension, Social Security and other payments. Yield includes only cash interest and dividends paid out. Working expenses and salary are outside the cash flow. Asterisks identify partial years.</p>
+    <p>Income includes pension, Social Security and other payments. Yield includes only cash interest and brokerage payouts paid out. Working expenses and salary are outside the cash flow. Asterisks identify partial years.</p>
     ${paperTable(['Year','Income','Yield','Draws','Spending','Tax reserve','Saved','Gap','End balance'],
       annual.map(r=>[r.year+(r.count<12?'*':''),amt(income(r)),amt(yieldPaid(r)),amt(r.withdrawals),amt(r.spending),amt(r.taxes),amt(r.saved),amt(r.gap),money(r.balance)]))}
     <h2 class="g-page">Annual withdrawal instructions</h2>

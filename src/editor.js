@@ -89,6 +89,13 @@ function milestones(p) {
       ?notice('This plan includes an early SEPP. Remove or change that account before moving retirement to age 59½ or later.'):'')
 }
 
+function birthdayFields(p) {
+  const f=fields(p)
+  const owner=p.birth.endsWith('-01')?f.check('jan1','My birthday is January 1'):''
+  const spouse=p.filing==='joint'?f.check('spouseJan1','My spouse’s birthday is January 1'):''
+  return owner||spouse?owner+spouse+explain('January 1 birthdays qualify for age-65 deductions one tax year earlier. Account access and healthcare dates stay the same.'):''
+}
+
 function timeline(p) {
   const f=fields(p)
   return card('Planning horizon',grid(
@@ -105,7 +112,14 @@ function timeline(p) {
       f.select('filing','Federal filing status',{single:'Single',joint:'Married filing jointly'},'Joint filing assumes a same-age spouse and one account owner.'),
       f.rate('state','State income tax',0,20,'Flat estimate on federal AGI. Use 0 for no tax.'),
       f.rate('inflation','Annual inflation',0,20,'Increases the retirement budget and healthcare costs.')
-    )+explain('Salary pays its own estimated tax. Working expenses are outside the plan. Monthly account contributions come from separate savings, so only enter amounts you expect to invest.'))
+    )+'<div data-update="birthdays">'+birthdayFields(p)+'</div>'+explain('Salary pays its own estimated tax. Working expenses are outside the plan. Monthly account contributions come from separate savings, so only enter amounts you expect to invest.'))
+}
+
+function yieldHint(a) {
+  if(!number(a.ordinaryPct,0,100)||!number(a.rocPct,0,100)||a.ordinaryPct+a.rocPct>100)
+    return notice('Enter two shares totaling at most 100%.')
+  const qualified=100-(a.ordinaryPct+a.rocPct)
+  return `<div class="edit-callout"><b>${pct(qualified)} qualified dividends</b> · ${pct(a.ordinaryPct)} ordinary income · ${pct(a.rocPct)} return of capital</div>`
 }
 
 function accountFields(a,i,p) {
@@ -118,13 +132,17 @@ function accountFields(a,i,p) {
   )+f.check('payout','Use interest for spending')+explain('Interest is taxable as ordinary income and never compounds. If unchecked, it stays in this account until a withdrawal reaches it. Held interest is drawn before principal.')+
     '<div data-update="cash">'+cashExample(a)+'</div>'
   body+=grid(
-    f.rate('growth','Annual price growth',-50,30,'Exclude dividends and interest.'),
+    f.rate('growth','Annual price growth',-50,30,'Exclude the yield entered separately.'),
     f.rate('yield','Annual yield',0,30,'Enter 0 if growth already includes yield.'),
     a.type==='sepp'?f.usd('sepp','Verified annual SEPP','Fixed gross amount paid in 12 installments.',0.01):
       f.usd('contribution','Monthly contribution','While working only.')
   )
-  if (a.type==='brokerage') return body+grid(f.usd('basis','Total cost basis','Cost plus reinvestments. A zero basis treats the entire sale as gains.'))+
-    explain('Yield is reinvested while working and available for spending in retirement. The model treats yield as qualified dividends and uses proportional basis for sales with long-term gains.')
+  if (a.type==='brokerage') return body+grid(
+    f.usd('basis','Total cost basis','Include reinvestments and prior basis adjustments.'),
+    f.rate('ordinaryPct','Ordinary income share',0,100,'Use 100% for fully taxable interest or nonqualified dividends.'),
+    f.rate('rocPct','Return of capital share',0,100,'Reduces basis. Excess counts as a long-term gain.'))+
+    '<div data-update="mix">'+yieldHint(a)+'</div>'+
+    explain('Enter shares of the payout. The remainder is qualified dividends. For example, enter 40% ordinary and 0% return of capital for a 60% qualified dividend mix. Yield is reinvested while working and paid out in retirement.')
   if (a.type==='roth') return body+grid(
     f.usd('basis','Regular contribution basis','Remaining after prior distributions. Exclude conversions and earnings.'),
     f.num('firstYear','First contribution tax year',1998,year(p.start),'','Earliest Roth IRA contribution year.',1))+
@@ -253,7 +271,7 @@ function orderPreview(p) {
   const rank = a => order?.indexOf(['sepp','work'].includes(a.type)?'ira':a.type) ?? 0
   const rows=p.accounts.slice().sort((a,b)=>rank(a)-rank(b))
   return card('Account priority',explain('After income, required payments and surplus cash, the plan draws only from eligible balances. Ties follow your account list order.')+
-    (p.strategy==='magi'?explain('The table shows the standard order before retirement and from age 65. During retirement before 65, pretax withdrawals use remaining MAGI room after projected income. Then the plan uses cash, brokerage sales within the target and Roth funds. For any remaining need, it sells brokerage assets and then draws pretax funds even if that exceeds the target.'):'')+
+    (p.strategy==='magi'?explain('The annual target applies through December of any year with a retired month before age 65. The planner reserves room for income and yield, then tries pretax withdrawals within the target, cash, taxable sales and Roth funds. If the year goes over, it also tests Roth and cash first. The table shows the standard order outside those years.'):'')+
     (rows.length?`<div class="scroll"><table><thead><tr><th>Account</th><th>Type</th><th>Discretionary access</th></tr></thead><tbody>
       ${rows.map((a,i)=>`<tr><td>${i+1}. ${esc(a.name)}</td><td>${accountTypes[a.type]}</td><td>${accessInfo(a,p)}</td></tr>`).join('')}
     </tbody></table></div>`:explain('No accounts yet. Income and surplus cash are the only available resources.'))+
@@ -436,6 +454,7 @@ export function renderEditor(root,page,plan,apply) {
         if(value==='sepp')obj.contribution=0
         if(value!=='sepp')obj.sepp=0
         if(value!=='cash')obj.floor=0
+        if(value!=='brokerage'){obj.ordinaryPct=0;obj.rocPct=0}
         if(value==='cash')obj.growth=0
         if(value!=='roth')obj.firstYear=account.firstYear
         if(value!=='brokerage' || old==='roth') obj.basis=0
@@ -465,8 +484,16 @@ export function renderEditor(root,page,plan,apply) {
       if(group==='accounts'){
         form.querySelector('[data-update="totals"]').innerHTML=totals(p)
         if(obj.type==='cash')update('cash',cashExample(obj))
+        if(obj.type==='brokerage')update('mix',yieldHint(obj))
       }else update('flow',flowHint(obj,p,group==='incomes'))
-    }else if(page==='timeline')update('milestones',milestones(p))
+    }else if(page==='timeline'){
+      if(k==='birth'||k==='filing'){
+        if(!p.birth.endsWith('-01'))p.jan1=false
+        if(p.filing!=='joint')p.spouseJan1=false
+        update('birthdays',birthdayFields(p))
+      }
+      update('milestones',milestones(p))
+    }
     else if(page==='spending'){
       update('rails',railsHint(p))
       if(p.split)update('phases',stageHint(p))

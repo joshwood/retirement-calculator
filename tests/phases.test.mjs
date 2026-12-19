@@ -99,7 +99,7 @@ test('fast feasibility trials exactly match cash-flow simulation, stress paths, 
   for(const p of scenarios){
     for(const opts of [{},{shock:-30,returnShift:-2,inflationShift:1},{sequence:[8,-18,-7,3]}]){
       const x=project(p,opts)
-      const funded=!x.months.some(m=>m.gap>.005||m.rmdGap>.005||m.seppGap>.005)
+      const funded=!x.months.some(m=>m.gap>.005||m.rmdGap>.005)
       for(const goal of [0,x.ending,x.ending+.01])assert.equal(project(p,{...opts,goal,feasibility:true}),funded&&x.ending>=goal)
     }
   }

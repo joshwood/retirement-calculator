@@ -138,27 +138,28 @@ for(const mode of Object.keys(digests)){
     const v2=structuredClone(fixture)
     v2.plan.mode=mode
     const {plan,notes}=parsePlan(JSON.stringify(v2))
-    assert.deepEqual(plan,{...v2.plan,split:false,transition:714,laterSpend:v2.plan.spend,laterPercent:v2.plan.percent})
+    assert.deepEqual(plan,{...v2.plan,jan1:false,spouseJan1:false,accounts:v2.plan.accounts.map(a=>({...a,ordinaryPct:0,rocPct:0})),split:false,transition:714,laterSpend:v2.plan.spend,laterPercent:v2.plan.percent})
     assert.ok(notes.length)
     assert.equal(digest(project(plan)),digests[mode])
     const saved=snapshot(plan)
-    assert.equal(JSON.parse(saved).version,3)
+    assert.equal(JSON.parse(saved).version,4)
     assert.deepEqual(parsePlan(saved),{plan,notes:[]})
   })
 }
 
 test('v2 and v3 wrappers reject unknown, mixed or incomplete records',()=>{
-  const v3=JSON.parse(snapshot(parsePlan(JSON.stringify(fixture)).plan))
+  const v3={...fixture,version:3,plan:{...fixture.plan,split:true,transition:714,laterSpend:3200,laterPercent:2}}
+  const v4=JSON.parse(snapshot(parsePlan(JSON.stringify(v3)).plan))
   for(const input of [
     null,[],false,{},'retirement-calculator',{...fixture,version:'2'},
     {...fixture,version:3},{...v3,version:2},{...fixture,version:4},
     {...fixture,plan:null},{...fixture,plan:[fixture.plan]},
-    {...fixture,preferences:{}},{...v3,extra:true},
+    {...fixture,preferences:{}},{...v3,extra:true},{...v4,version:3},{...v3,version:4},{...v4,version:5},
     {...fixture,plan:{...fixture.plan,laterSpend:1000}},
     {...fixture,plan:{...fixture.plan,split:false}},
     {...fixture,plan:{...fixture.plan,accounts:[{...fixture.plan.accounts[0],alien:0}]}}
   ])assert.throws(()=>parsePlan(JSON.stringify(input)))
-  for(const obj of [fixture,v3]){
+  for(const obj of [fixture,v3,v4]){
     for(const key of Object.keys(obj.plan)){
       const incomplete=structuredClone(obj)
       delete incomplete.plan[key]
@@ -170,7 +171,21 @@ test('v2 and v3 wrappers reject unknown, mixed or incomplete records',()=>{
   }
 })
 
-test('v3 preserves transitions anywhere in the allowed age range and separate zero targets',()=>{
+test('actual v3 layout upgrades with all inputs and no change to legacy tax assumptions',()=>{
+  const original={...fixture.plan,split:true,transition:731,laterSpend:5420,laterPercent:3}
+  const v3={format:fixture.format,version:3,plan:original}
+  const {plan:p}=parsePlan(JSON.stringify(v3))
+  assert.deepEqual(p,{...original,jan1:false,spouseJan1:false,accounts:original.accounts.map(a=>({...a,ordinaryPct:0,rocPct:0}))})
+  assert.deepEqual(parsePlan(snapshot(p)).plan,p)
+  assert.equal(digest(project({...p,split:false})),digests.guardrails)
+  for(const version of [2,3]){
+    const invalid=structuredClone(version===2?fixture:v3)
+    invalid.plan.accounts[1].ordinaryPct=50
+    assert.throws(()=>parsePlan(JSON.stringify(invalid)))
+  }
+})
+
+test('v4 preserves transitions anywhere in the allowed age range and separate zero targets',()=>{
   const {plan}=parsePlan(JSON.stringify(fixture))
   for(const transition of [216,714,735,1440]){
     for(const mode of Object.keys(digests)){

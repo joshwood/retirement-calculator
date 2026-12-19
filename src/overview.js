@@ -3,11 +3,13 @@ import {esc,money,compact,pct,dateLabel,icon} from './ui.js'
 import {month,iso,modes} from './model.js'
 import {graph,legend,colors,dot,donut,events} from './chart.js'
 export const ageAt=(p,d)=>{const n=month(d)-month(p.birth);return Math.floor(n/12)+(n%12===6?'½':n%12?'y '+n%12+'m':'')}
-export const risk=x=>x.months.find(m=>m.gap>.005||m.seppGap>.005||m.rmdGap>.005)
+export const risk=x=>x.firstGap
 export function status(p,x){
   const f=risk(x)
   const empty=!x.months.some(m=>m.spending>.005)
-  return empty&&!f?'<button class="tag" data-nav="spending">Set spending</button>':f?`<button class="tag badtag" data-guide="${f.year}">${icon('alert',15)} Gap in ${dateLabel(f.date)}</button>`:`<span class="tag">${icon('check',16)} Funded to age ${p.endAge}</span>`
+  const alert=x.firstSeppShortfall
+  const sepp=alert?`<button class="tag badtag" data-guide="${alert.date}">SEPP shortfall · ${dateLabel(alert.date)}</button>`:''
+  return sepp+(empty&&!f?'<button class="tag" data-nav="spending">Set spending</button>':f?`<button class="tag badtag" data-guide="${f.year}">${icon('alert',15)} Gap in ${dateLabel(f.date)}</button>`:`<span class="tag">${icon('check',16)} Funded to age ${p.endAge}</span>`)
 }
 export const metric=(label,value,detail,symbol)=>`<div class="stat"><div>${symbol?icon(symbol,17):''}${label}</div><strong>${value}</strong><span>${detail}</span></div>`
 const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0)
@@ -29,6 +31,10 @@ export function renderOverview(root,p,x){
   if(risk(x)){
     const f=risk(x)
     notices.push(`<div class="warn between"><span><b>${dateLabel(f.date)}</b> · ${f.gap>.005?money(f.gap)+' unfunded'+(f.balance>0?' with '+money(f.balance)+' remaining in restricted or protected balances.':'.'):'Required payments fall short.'} Review available accounts and spending.</span><button class="btn" data-guide="${f.year}">Review year</button></div>`)
+  }
+  if(x.firstSeppShortfall){
+    const m=x.firstSeppShortfall
+    notices.push(`<div class="warn between"><span><b>SEPP schedule shortfall · ${dateLabel(m.date)}</b> · The dedicated IRA pays ${money(m.seppGap)} less than scheduled that month. ${x.firstGap?'Any unfunded spending is shown separately.':'Other funds cover all spending and taxes.'}</span><button class="btn" data-guide="${m.date}">Check payment</button></div>`)
   }
   if(!p.accounts.length&&!p.incomes.length)notices.push('<div class="note between">Start with your timeline, then add the accounts that will fund retirement.<button class="btn" data-nav="timeline">Edit timeline</button></div>')
   const magi=x.years.filter(y=>y.magiExceeded)
@@ -89,7 +95,7 @@ export function renderOverview(root,p,x){
     // the re-use of surplus created within the selected period.
     let reused=0,pool=0
     for(const r of rows){const used=Math.min(pool,r.bufferDraw);pool+=r.saved-used;reused+=used}
-    const parts=[['Withdrawals',sum(rows,r=>r.withdrawals)-reused],['Social Security',sum(rows,r=>r.ss)],['Pensions',sum(rows,r=>r.pension)],['Dividends',sum(rows,r=>r.paidDividends)],['Cash interest',sum(rows,r=>r.paidInterest)],['Other income',sum(rows,r=>r.other)]].map(([label,v],i)=>[label,v,colors[i]]).filter(a=>a[1]>.005)
+    const parts=[['Withdrawals',sum(rows,r=>r.withdrawals)-reused],['Social Security',sum(rows,r=>r.ss)],['Pensions',sum(rows,r=>r.pension)],['Brokerage payouts',sum(rows,r=>r.paidDividends)],['Cash interest',sum(rows,r=>r.paidInterest)],['Other income',sum(rows,r=>r.other)]].map(([label,v],i)=>[label,v,colors[i]]).filter(a=>a[1]>.005)
     const total=sum(parts,a=>a[1])
     root.querySelector('.mixbody').innerHTML=donut(parts,'Avg / month',total/rows.length<100000?money(total/rows.length):compact(total/rows.length))+
     '<div class="mixlist">'+(parts.map(([label,v,c])=>`<div>${dot(c)}<span>${label}</span><b>${(v/total*100).toFixed(1)}%</b></div>`).join('')||'<p class="muted small">No retirement income in this period.</p>')+'</div>'
@@ -97,7 +103,7 @@ export function renderOverview(root,p,x){
   select.onchange=mix;mix()
   const range=root.querySelector('#range')
   function table(){
-    const rows=years.filter(y=>({all:true,ret:y.retired,early:y.retired&&y.age-(y.retired-1)/12<59.5,guard:Math.abs(y.guard?.change)>.005,gap:y.gap>.005||y.seppGap>.005})[range.value])
+    const rows=years.filter(y=>({all:true,ret:y.retired,early:y.retired&&y.age-(y.retired-1)/12<59.5,guard:Math.abs(y.guard?.change)>.005,gap:y.gap>.005})[range.value])
     const amt=v=>v>.005?money(v):'<span class="muted">—</span>'
     root.querySelector('tbody').innerHTML=rows.map(y=>`<tr data-guide="${y.year}"><td><button class="textbtn">${y.year}</button></td><td>${Math.floor(y.age)}</td><td>${amt(y.pension+y.ss+y.other+y.paidInterest+y.paidDividends)}</td><td>${amt(y.withdrawals)}</td><td>${amt(y.spending)}</td><td>${amt(y.taxes)}</td><td>${amt(y.saved)}</td><td class="bad">${amt(y.gap)}</td><td><b>${money(y.balance)}</b></td><td>${icon('chevron',15)}</td></tr>`).join('')||'<tr><td colspan="10">No years match this filter.</td></tr>'
     root.querySelector('.annual .scroll').scrollTop=0

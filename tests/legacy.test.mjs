@@ -31,6 +31,7 @@ test('legacy annual spending converts to monthly retirement dollars, retaining t
   assert.deepEqual(input,versionOne())
   assert.equal(plan.retire,'2051-01')
   assert.equal(plan.birth,'1986-01')
+  assert.equal(plan.jan1,true)
   assert.equal(plan.endAge,90)
   assert.equal(plan.spend,40000 * 1.025**25/12)
   assert.equal(plan.health+plan.medicare,0)
@@ -149,7 +150,7 @@ test('a version 1 file opens with its original single spending target and resave
     assert.equal(plan.laterSpend,plan.spend)
     assert.equal(plan.laterPercent,5.75)
     const saved=snapshot(plan)
-    assert.equal(JSON.parse(saved).version,3)
+    assert.equal(JSON.parse(saved).version,4)
     assert.deepEqual(parsePlan(saved).plan,plan)
   }
 })

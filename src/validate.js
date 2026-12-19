@@ -54,6 +54,10 @@ function validateAccount(a, subject, p) {
   range(a.growth, `${subject} growth (%)`, -50, 30)
   range(a.yield, `${subject} yield (%)`, 0, 30)
   range(a.sepp, `${subject} SEPP payment`)
+  range(a.ordinaryPct, `${subject} ordinary income share`,0,100)
+  range(a.rocPct, `${subject} return of capital share`,0,100)
+  requireValue(a.ordinaryPct+a.rocPct<=100 && (a.type==='brokerage'||(!a.ordinaryPct&&!a.rocPct)),
+    `Only brokerage accounts can split distributions. Shares for ${subject} cannot exceed 100% combined.`)
   range(a.floor, `${subject} reserve floor`)
   range(a.firstYear, `${subject} first Roth tax year`, a.type === 'roth' ? 1998 : 1900,
     a.type === 'roth' ? +p.start.slice(0, 4) : 2250, true)
@@ -86,12 +90,19 @@ function validateFlow(item, subject, isIncome) {
   }
 }
 
-// Check the old exact shape before filling the four new fields. In particular,
-// a version 2 wrapper may not smuggle in a partial or conflicting phase policy.
-const {split, transition, laterSpend, laterPercent, ...versionTwo} = plan
-export function upgradeVersionTwo(p) {
-  record(p, versionTwo, 'The version 2 plan')
-  return validate({...p, split:false, transition:714, laterSpend:p.spend, laterPercent:p.percent})
+// Reject extra or partial fields before upgrading an older export.
+const {jan1,spouseJan1,...versionThree}=plan
+const {ordinaryPct,rocPct,...oldAccount}=account
+const {split,transition,laterSpend,laterPercent,...versionTwo}=versionThree
+export function upgradePrevious(p,version){
+  record(p,version===2?versionTwo:versionThree,'The version '+version+' plan')
+  list(p.accounts,20,'accounts')
+  const accounts=p.accounts.map((a,i)=>{
+    record(a,oldAccount,'account '+(i+1))
+    return {...a,ordinaryPct:0,rocPct:0}
+  })
+  const phases=version===2?{split:false,transition:714,laterSpend:p.spend,laterPercent:p.percent}:{}
+  return validate({...p,...phases,accounts,jan1:false,spouseJan1:false})
 }
 
 export function validate(p) {
@@ -99,6 +110,8 @@ export function validate(p) {
   label(p.name, 'the plan')
   date(p.start, 'projection start', 2026, 2100)
   date(p.birth, 'birth month')
+  requireValue(typeof p.jan1==='boolean'&&typeof p.spouseJan1==='boolean'&&
+    (!p.jan1||p.birth.endsWith('-01'))&&(!p.spouseJan1||p.filing==='joint'),'Check January 1 birthday settings on Timeline.')
   date(p.retire, 'retirement month')
   range(p.endAge, 'End age', 19, 120, true)
   requireValue(month(p.start) - month(p.birth) >= 18 * 12, 'Use a starting age of at least 18.')

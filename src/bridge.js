@@ -12,7 +12,7 @@ function bridge(p,x){
   const first=x.months.find(m=>m.retired)
   const born=month(p.birth),normal=born+714,start=month(p.retire)
   const early=x.months.filter(m=>m.retired&&m.age<59.5)
-  const gap=early.find(m=>m.gap>.005||m.seppGap>.005)
+  const gap=early.find(m=>m.gap>.005)
   const surplus=Math.max(0,first.opening-sum(first.accounts,a=>a.opening))
   const open=surplus+sum(first.accounts,a=>a.openingAccess)
   const rows=p.accounts.map((a,i)=>{
@@ -36,9 +36,10 @@ function bridge(p,x){
   </div>
   <div class="${gap?'warn':'note'} between"><div>${early.length?`<b>${dateLabel(p.retire)} through ${dateLabel(early.at(-1).date)}</b> · ${money(sum(early,m=>m.spending))} of spending and ${money(sum(early,m=>m.taxes))} in tax reserves.${gap?' Review the first gap before relying on this plan.':''}`:'Your retirement starts at or after 59½. Employer plans and Roth earnings can still have restrictions.'}</div>
   <button class="btn" data-guide="${gap?.date||p.retire}">${icon('list',16)} ${gap?'Inspect gap':'First month'}</button></div>
+  ${x.firstSeppShortfall?`<div class="warn">SEPP distributions fall below schedule in ${dateLabel(x.firstSeppShortfall.date)}. Only uncovered spending and taxes count toward the bridge gap. <button class="textbtn" data-guide="${x.firstSeppShortfall.date}">Review payment</button></div>`:''}
   <section class="panel pad stack"><div class="between"><h2>Access at retirement</h2><button class="btn" data-nav="accounts">${icon('wallet',16)} Edit accounts</button></div>
   ${table(['Account','Opening balance','Available','Draws before 59½','Access terms'],rows)}
-  <p class="small muted">Available means discretionary access at the start of ${dateLabel(p.retire)}. Draws include 72(t) distributions. Interest and dividends paid directly to spending are separate. Check exact dates before using funds. The modeled 59½ month is ${dateLabel(iso(normal))}.${p.split&&p.transition!==714?' Your spending transition does not change these access dates.':''}</p></section>
+  <p class="small muted">Available means discretionary access at the start of ${dateLabel(p.retire)}. Draws include 72(t) distributions. Interest and brokerage distributions paid directly to spending are separate. Check exact dates before using funds. The modeled 59½ month is ${dateLabel(iso(normal))}.${p.split&&p.transition!==714?' Your spending transition does not change these access dates.':''}</p></section>
   <section class="panel pad stack"><h2>Accessible assets over time</h2><div class="plot" style="height:230px"></div><div class="legend"></div></section>`
 }
 export function renderBridge(root,p,x,apply){
@@ -67,9 +68,9 @@ export function renderBridge(root,p,x,apply){
       const d=iso(m),next={...p,retire:d}
       try{validate(next)}catch{continue}
       const r=d===p.retire?x:project(next)
-      entries.push([dateLabel(d)+(d===trial&&d!==p.retire?' · Test':''),ageAt(p,d),money(r.atRetirement),firstGap(r),money(r.gap),money(r.ending),d===p.retire?'<b>Current</b>':`<button class="textbtn" data-retire="${d}">Use date</button>`])
+      entries.push([dateLabel(d)+(d===trial&&d!==p.retire?' · Test':''),ageAt(p,d),money(r.atRetirement),firstGap(r),money(r.gap),r.firstSeppShortfall?dateLabel(r.firstSeppShortfall.date):'—',money(r.ending),d===p.retire?'<b>Current</b>':`<button class="textbtn" data-retire="${d}">Use date</button>`])
     }
-    box.innerHTML=table(['Retirement','Age','At retirement','First gap','Total gap','Ending balance',''],entries)
+    box.innerHTML=table(['Retirement','Age','At retirement','First gap','Total gap','SEPP shortfall','Ending balance',''],entries)
     box.querySelectorAll('button').forEach(b=>b.onclick=()=>apply({...p,retire:b.dataset.retire}))
   }
   form.onsubmit=e=>{e.preventDefault();run()};run()
