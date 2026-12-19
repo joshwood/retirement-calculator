@@ -2,9 +2,12 @@ node_modules/
 dist/
 .env
 .env.*
-.sites-runtime/
-.sites-checkout/
 *.log
+
+# Keep host configuration and temporary deployment directories out of Git.
+/.*/hosting.json
+.*-runtime/
+.*-checkout/
 
 # Keep user exports and local keys outside source control.
 *.csv
