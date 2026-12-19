@@ -42,14 +42,17 @@ export function withLimit(ref,kind,amount){
 }
 // Yield between complete trials to keep large plans responsive. The same
 // generator drives the synchronous test API and the interactive calculation.
-function* search(ref,options,goal,kind){
+function* search(ref,options,goal,kind,window=null){
   const start=month(ref.retire),end=month(ref.birth)+ref.endAge*12
-  if((kind==='early'&&start>=boundary(ref))||(kind==='later'&&end<=boundary(ref)))return {inactive:true,amount:null}
-  const ok=n=>project(withLimit(ref,kind,n),{...options,feasibility:true,goal})
+  if(window?window.from>=window.until:(kind==='early'&&start>=boundary(ref))||(kind==='later'&&end<=boundary(ref)))return {inactive:true,amount:null}
+  const trial=(amount,feasibility)=>window
+    ?project(ref,{...options,feasibility,phaseTrial:{...window,amount}})
+    :project(withLimit(ref,kind,amount),{...options,feasibility,goal})
+  const ok=n=>trial(n,true)
   if(!ok(0)){
-    const x=project(withLimit(ref,kind,0),{...options,feasibility:false})
-    const gap=x.months.find(m=>m.gap>.005||m.rmdGap>.005||m.seppGap>.005)
-    return {amount:null,failed:gap?.date||'reserve'}
+    const x=trial(0,false)
+    const gap=x.months.find(m=>(!window||month(m.date)>=window.from&&month(m.date)<window.until)&&missed(m))
+    return gap?{amount:null,failed:gap.date,issue:issueAt(ref,gap)}:{amount:null,failed:'reserve'}
   }
   let lo=0,hi=10000
   const cap=1000000000
@@ -78,4 +81,54 @@ export const runLimit=(ref,options,goal,kind)=>search(ref,options,goal,kind)
 export function lowestLimit(entries){
   if(!entries.length||entries.some(r=>!r))return null
   return entries.reduce((a,b)=>a.amount===null||b.amount!==null&&b.amount>=a.amount?a:b)
+}
+
+// A missed distribution may also create a cash gap. Track each separately,
+// never add both to compute a loss. Store only the diagnostic, not the ledger.
+const missed=r=>r.gap>.005||r.seppGap>.005||r.rmdGap>.005
+function issueAt(p,r){
+  const phase=!r.retired?'working':month(r.date)<boundary(p)?'early':'later'
+  return {phase,date:r.date,age:month(r.date)-month(p.birth),gap:r.gap,
+    sepp:r.seppGap,rmd:r.rmdGap,locked:Math.max(0,r.balance-r.accessible),
+    accessible:r.accessible,need:r.spending+r.taxes}
+}
+export function fundingByPhase(p,x){
+  const issues={working:null,early:null,later:null}
+  for(const m of x.months)if(missed(m)){
+    const issue=issueAt(p,m)
+    issues[issue.phase]??=issue
+  }
+  return issues
+}
+export function runPhaseLimit(p,options,period){
+  const range={from:month(period.from),until:month(period.to)+1}
+  return search(p,options,0,period.key,range)
+}
+// Report planned gaps first, without applying an experimental spending limit.
+// Only fixed policies can reuse a lifetime result as a phase-only ceiling,
+// and then only in the last phase when no earlier bill went unpaid.
+export function runAssessment(p,x,periods=spendingPeriods(p,x)){
+  const ref=referencePlan(p,x),active=periods.filter(s=>s.active)
+  const keys=active.map(s=>s.key)
+  if(keys.length===2)keys.push('level')
+  return (function*(){
+    const rows=paths.map(([name,options])=>({name,options,issues:null,phase:{},lifetime:{}}))
+    for(const [i,row] of rows.entries()){
+      row.issues=fundingByPhase(p,i?project(p,row.options):x)
+      yield {rows,step:'funding'}
+    }
+    yield {rows,step:'planned'}
+    for(const row of rows){
+      for(const key of keys){
+        row.lifetime[key]={...yield* runLimit(ref,row.options,0,key),name:row.name}
+      }
+      for(const period of active){
+        const key=period.key
+        const reuse=p.mode==='fixed'&&period===active.at(-1)&&!row.issues.working&&!(key==='later'&&row.issues.early)
+        row.phase[key]=reuse?row.lifetime[key]:{...yield* runPhaseLimit(p,row.options,period),name:row.name}
+      }
+      yield {rows,step:'ceiling'}
+    }
+    return rows
+  })()
 }

@@ -40,7 +40,7 @@ function annualize(rows,ytd){
 }
 // Feasibility uses exactly the same cash-flow path as the ledger. A spending
 // search can stop at the first missed payment without keeping monthly history.
-export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=0,sequence=[],feasibility=false,goal=0}={}){
+export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=0,sequence=[],feasibility=false,goal=0,phaseTrial=null}={}){
   const start=month(p.start), birth=month(p.birth), retire=month(p.retire), end=birth+p.endAge*12
   const release=Math.max(retire+60,birth+714),rmdStart=rmdAge(yearOf(birth))
   const laterStart=p.split?Math.max(retire,birth+p.transition):Infinity
@@ -58,7 +58,11 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
   const years=[],months=[],inflation=p.inflation+inflationShift
   let buffer=0,factor=1,base=0,atRetirement=0,ytd,group,prevTax,scheduled
   const value=()=>sum(assets,total)+buffer
-  for(let m=start;m<end;m++){
+  // For a phase-only budget trial, simulate earlier months exactly as planned.
+  // Keep the original calendar horizon for taxes and MAGI projections even
+  // when the search can stop at a midyear spending transition.
+  const stop=phaseTrial&&feasibility?phaseTrial.until:end
+  for(let m=start;m<stop;m++){
     const year=yearOf(m), age=(m-birth)/12, retired=Number(m>=retire)
     const newYear=m===start||m%12===0
     if(newYear){
@@ -96,7 +100,9 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       // resets the guardrail factor and the annual review schedule only.
       const later=stage==='later', phaseMonth=later?m-laterStart:t
       if(phaseMonth===0)factor=1
-      if(p.mode==='percent'){
+      if(phaseTrial&&m>=phaseTrial.from&&m<phaseTrial.until){
+        base=phaseTrial.amount*cpi
+      }else if(p.mode==='percent'){
         if(phaseMonth%12===0)base=r.opening*(later?p.laterPercent:p.percent)/1200
       }else{
         const target=(later?p.laterSpend:p.spend)*(1+spendingShift/100)*cpi
@@ -206,7 +212,7 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
     }
     prevTax=ytd.tax.total
     r.gap=left>1e-5?left:0
-    if(feasibility&&(r.gap>.005||r.seppGap>.005||r.rmdGap>.005))return false
+    if(feasibility&&(!phaseTrial||m>=phaseTrial.from)&&(r.gap>.005||r.seppGap>.005||r.rmdGap>.005))return false
     r.saved=Math.max(0,-left)
     r.buffer=buffer+=r.saved
     r.magiExceeded=Boolean(p.magi&&age<65&&retired&&ytd.tax.magi>p.magi+.005)

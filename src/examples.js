@@ -76,6 +76,12 @@ add(start, 'Two spending targets',
   'Retire at 55, spend more while traveling, then lower the monthly base at 59½. Compare both ceilings under market stress.', {
     split:true, transition:714, spend:7200, laterSpend:4700,
   })
+add(start, 'Cash bridge, later shortfall',
+  'A zero-interest reserve covers five years. In Spending limits, select Market drop + inflation + lower growth to see where the later budget falls short.', {
+    birth:'1972-07',retire:'2027-01',endAge:90,salary:0,split:true,transition:714,
+    spend:4000,laterSpend:5000,inflation:0,health:0,medicare:0,
+    accounts:[cash(300000,0),{...roth(1000000,0,0),growth:5}],incomes:[],
+  })
 add(start, 'Higher spending after 65',
   'Increase the base from $4,800 to $6,400 at 65, when the healthcare budget also changes.', {
     split:true, transition:780, spend:4800, laterSpend:6400,

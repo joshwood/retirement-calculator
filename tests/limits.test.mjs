@@ -66,7 +66,7 @@ test('printed and CSV timing reflect actual phases and exclude analysis',()=>{
   assert.equal(csv(simple,x,false).split('\r\n').filter(r=>r.endsWith('"later"')).length,6)
   assert.deepEqual(spendingPeriods(simple,x).map(r=>r.months),[6,6])
 })
-const make=()=>({'.limit-grid':{isConnected:true},tbody:{querySelectorAll:()=>[]},'[role=status]':{},querySelector(k){return this[k]}})
+const make=()=>({'.phase-grid':{},'.scope-description':{},select:{value:'-1'},'.limit-grid':{isConnected:true},tbody:{querySelectorAll:()=>[]},'[role=status]':{},querySelector(k){return this[k]}})
 test('spending limits read the active plan directly and show each fixed monthly amount',()=>{
   const pending=[],timer=globalThis.setTimeout
   globalThis.setTimeout=fn=>pending.push(fn)
