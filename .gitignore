@@ -5,3 +5,16 @@ dist/
 .sites-runtime/
 .sites-checkout/
 *.log
+
+# Keep user exports and local keys outside source control.
+*.csv
+*.pdf
+retirement-plan*.json
+Retirement-Planner*.html
+*.key
+*.pem
+*.p12
+*.pfx
+*.jwk
+*.env
+*.env.*

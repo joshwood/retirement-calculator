@@ -1,39 +1,24 @@
-# Release scope and limitations
+# Version 2 scope and references
 
-## Completion release
+## Scope
 
-This is a finished, bounded educational scenario planner, not an open-ended implementation promise. It combines the existing savings and working/retirement phases with gross Social Security, owner-account RMDs, integrated dedicated-IRA SEPP, scenario JSON import/export and annual CSV downloads. The UI is grouped around Plan, Accounts, Income & early access, Taxes & healthcare, Results and expandable assumptions. State taxes remain zero.
+The plan is deterministic and represents one owner. Joint filing assumes a spouse of the same age. Wages serve as tax context and working contributions are external. The model estimates standard deductions, ordinary and preferential taxes, taxable Social Security, net investment income tax and a flat state rate on AGI. Federal 2026 and 2027 amounts are bundled. Future inflation indexing is an assumption. The plan excludes payroll taxes, itemized deductions, foreign income, tax-exempt interest, credits, AMT, actual ACA subsidies and Medicare surcharges.
 
-The release preserves precise age-59½ access, conservative employer-plan permission/separation, Rule of 55, pooled owner Roth basis/qualification, 2026 ordinary and preferential taxes, salary/contributions stopping at retirement, and both spending modes. All requested data handling is user-initiated; no automatic saving or uploads.
+Account access uses month resolution. The working plan assumes separation at retirement and permission for distributions. SEPP payments use a verified annual input. The fixed amortization worksheet is illustrative and does not validate a payment, authorize a transaction or determine a compliant election. Roth conversion lots, penalties for unqualified distributions, inherited accounts and joint-life RMD factors are outside scope. The assumed RMD age for 1959 is 73. Initial partial years omit earlier wages and distributions and use starting balances for required distributions.
 
-## Important boundaries
+Custom guardrails adjust recurring base spending on retirement anniversaries. They are a simplified user-controlled rule. Scenario results and the budget search are conditional on deterministic inputs. None estimates a probability of success. The model does not quote investments, verify actual benefits, track transactions or link accounts.
 
-- **Not a tax return:** no NIIT, AMT, itemized deductions, age/blind/senior deductions, credits, payroll tax, nondeductible IRA basis, contribution limits/deductions, qualified dividends, capital-loss carryforwards or changing federal-law years.
-- **One owner:** no spouse-specific portfolio, inherited accounts, designated Roth employer plans, Roth conversion lots, estate planning or account connections. Joint filing status only selects tax parameters; it does not add a second owner's assets/income. All pretax assets are fully taxable.
-- **RMD timing:** current-year distributions, taken as early as modeled access permits. No April 1 deferral, still-working exception or sole-beneficiary spouse over ten years younger. Each account funds its own requirement. Outstanding requirements remain visible if permission, separation or assets prevent payment; no excise-tax calculation.
-- **1959 birth cohort:** the 2024 final-regulation provision is reserved. Default age 73 is a disclosed planning assumption, adjustable to 75; verify current law before distributions. Other cohorts follow the dated rules linked below.
-- **SEPP:** verified user amount, single-life RMD method and fixed amortization only. IRS Single Life Table factors are transcribed for ages 18–65, covering new arrangements before 59½ and their five-year commitments. Rate selection is bounded to 0–5% (not a minimum); higher dated AFR ceilings are unsupported. No annuitization, fixed-to-RMD switch, existing payment histories, transfers, contributions or recapture tax calculation. Account is conservatively reserved from scenario start through commitment. Initial valuation uses prior month-end balance; annual RMD-method recalculation uses prior December balance. Monthly installment timing and prorated first/final calendar years are planning approximations requiring professional verification.
-- **Social Security:** user-provided gross amount before Medicare withholding; first full cash-receipt month and annual January COLA. Basic nonnegative Worksheet 1 income only, not benefit eligibility, earnings-test, spousal/survivor benefit, lump-sum/repayment/SSI or foreign-income worksheets. Qualifying surviving spouse uses the single benefit-tax thresholds with joint ordinary brackets. Separate filing asks whether the spouses lived together.
-- **Cash accounting:** benefits and mandatory distributions fund spending/tax; excess stays as zero-return cash. Salary surplus is outside the portfolio, contributions externally funded. Unpaid spending and tax are exposed but not carried as debt; projections after a gap do not represent a fully funded plan. Both account balances and the reserve remain visible.
-- **MAGI/healthcare:** AGI includes taxable benefits; ACA MAGI adds their nontaxable portion, exempt interest and other entered addbacks. Enter no Social Security twice. Tax-exempt/other addbacks do not fund cash spending here. No exact ACA subsidies, premium/repayment amount, Medicaid/Medicare eligibility or IRMAA. Reference uses 2025 FPL for 2026 coverage, contiguous 48/DC, frozen in future scenarios.
-- **Uncertainty:** no stochastic returns, inflation-indexed tax brackets, sequence analysis, linked comparison optimizer, salary changes or full household budgeting. Constant returns are assumptions, not a prediction.
+## Official references for future table updates
 
-These are explicitly unsupported features, not promised follow-up work. Add them only for a separate user request with fresh rule verification and testing.
-
-## Verified primary sources
-
-Income-module sources checked October 9, 2026. Federal tables are a frozen 2026 illustration, not a forecast of future law.
-
-- [IRS Revenue Procedure 2025-32: 2026 federal amounts](https://www.irs.gov/pub/irs-drop/rp-25-32.pdf)
-- [IRS Publication 505 (2026): preferential gain-tax ceiling](https://www.irs.gov/pub/irs-prior/p505--2026.pdf)
-- [IRS Publication 915: Social Security Worksheet 1](https://www.irs.gov/publications/p915)
-- [IRS Publication 590-B: Roth ordering, Single Life Table I and Uniform Lifetime Table III](https://www.irs.gov/publications/p590b)
-- [IRS 2024 final RMD regulations: required beginning age by birth cohort](https://www.irs.gov/irb/2024-33_IRB)
-- [IRS Notice 2022-6: SEPP methods, tables and rate ceiling](https://www.irs.gov/irb/2022-05_IRB#NOT-2022-06)
-- [IRS SEPP FAQ: commitment and modification risks](https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments)
-- [IRS employer-plan general distribution rules](https://www.irs.gov/retirement-plans/plan-participant-employee/401k-resource-guide-plan-participants-general-distribution-rules)
-- [IRS early-distribution exceptions](https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-exceptions-to-tax-on-early-distributions)
-- [IRS premium tax credit Q&A](https://www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit)
-- [HealthCare.gov: household MAGI](https://www.healthcare.gov/income-and-household-information/income/)
-- [HealthCare.gov: poverty reference](https://www.healthcare.gov/glossary/federal-poverty-level-fpl/)
-- [IRS NIIT, deliberately excluded](https://www.irs.gov/individuals/net-investment-income-tax)
+- [IRS 2026 inflation adjustments](https://www.irs.gov/pub/irs-drop/rp-25-32.pdf)
+- [IRS 2027 inflation adjustments](https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)
+- [IRS Publication 505](https://www.irs.gov/publications/p505)
+- [IRS Publication 915](https://www.irs.gov/publications/p915)
+- [IRS Schedule 1-A](https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf)
+- [IRS taxable interest](https://www.irs.gov/taxtopics/tc403)
+- [IRS investment income surtax](https://www.irs.gov/taxtopics/tc559)
+- [IRS Publication 590-B](https://www.irs.gov/publications/p590b)
+- [IRS Form 5329 instructions](https://www.irs.gov/instructions/i5329)
+- [IRS SEPP guidance](https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments)
+- [IRS RMD guidance](https://www.irs.gov/retirement-plans/retirement-plan-and-ira-required-minimum-distributions-faqs)
+- [Marketplace income](https://www.healthcare.gov/income-and-household-information/income/)
