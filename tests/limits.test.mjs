@@ -66,11 +66,33 @@ test('printed and CSV timing reflect actual phases and exclude analysis',()=>{
   assert.equal(csv(simple,x,false).split('\r\n').filter(r=>r.endsWith('"later"')).length,6)
   assert.deepEqual(spendingPeriods(simple,x).map(r=>r.months),[6,6])
 })
+const make=()=>({'.limit-grid':{isConnected:true},tbody:{querySelectorAll:()=>[]},'[role=status]':{},querySelector(k){return this[k]}})
+test('spending limits read the active plan directly and show each fixed monthly amount',()=>{
+  const pending=[],timer=globalThis.setTimeout
+  globalThis.setTimeout=fn=>pending.push(fn)
+  try{
+    for(const p of [simple,{...simple,spend:750,laterSpend:900}]){
+      const root=make(),saved=snapshot(p)
+      renderLimits(root,p,project(p))
+      while(pending.length)pending.shift()()
+      const cards=root['.limit-grid'].innerHTML
+      assert.doesNotMatch(root.innerHTML+cards,/<input|<form|Recalculate|Reset|Worst case tested/)
+      assert.equal(cards.match(/Worst case ceiling/g).length,3)
+      const [early,later,level]=cards.split('<section').slice(1)
+      const usd=n=>'$'+n.toLocaleString('en-US')
+      assert.ok(early.includes('Holds later spending at</span><strong>'+usd(p.laterSpend)))
+      assert.ok(later.includes('Holds early spending at</span><strong>'+usd(p.spend)))
+      assert.doesNotMatch(level,/Holds/)
+      for(const [i,n] of amounts(p).entries())assert.ok([early,later,level][i].includes('Base ceiling</span><strong>'+usd(n)+'</strong>'))
+      assert.equal(snapshot(p),saved)
+    }
+  }finally{globalThis.setTimeout=timer}
+})
 test('single-phase screen finishes, reopens from cache, and cancels stale computations',()=>{
   const pending=[],timer=globalThis.setTimeout
   globalThis.setTimeout=fn=>pending.push(fn)
   try{
-    const make=()=>({form:{elements:{goal:{valueAsNumber:0}}},'.limit-grid':{isConnected:true},tbody:{querySelectorAll:()=>[]},'[role=status]':{},querySelector(k){return this[k]}})
+
     for(const transition of [708,720]){
       const p={...simple,transition},x=project(p),root=make()
       renderLimits(root,p,x)
