@@ -18,11 +18,11 @@ There is no application server or database. The deployed HTML has a single hashe
 
 ## Development
 
-Use Node 24. Run npm test and npm run build. No dependencies are needed. The build packages the named ES modules found from src/main.js, checks the inline script and content policy, then creates dist/index.html. It embeds the separately assembled, clean offline application for direct download without any live plan inputs. Only dist is served. The source manifest retains the original private Site identity.
+Use Node 24. Run npm test and npm run build. No dependencies are needed. The build packages the named ES modules found from src/main.js, checks the inline script and content policy, then creates dist/index.html. It embeds the separately assembled, clean offline application for direct download without any live plan inputs. Only dist is served.
 
 - src/model.js defines amounts, month keys and account types. src/validate.js and src/legacy.js validate snapshots. Version 4 adds individual January 1 tax flags and brokerage income shares. Version 3 files retain their two spending targets. Older files preserve the original qualified yield assumption. The January 1 tax option defaults off for month-only files. Version 2 files retain their single target. Version 1 migration presents assumptions and src/review.js requests explicit decisions for incompatible settings before replacement.
 - src/engine.js handles monthly account values, access, tax funding, spending and annual aggregation. src/tax.js provides U.S. tax and RMD tables. src/sepp.js illustrates single-life fixed amortization.
 - src/guide.js renders the cash-flow guide, annual tax detail and print document. src/bridge.js and src/analysis.js use the same engine for comparisons. src/files.js emits JSON and CSV.
 - See How it works in the application for timing, equations, assumptions and source names. See ROADMAP.md for scope and reference URLs. The CSV dividends and paidDividends fields retain their historical names for total brokerage distributions. Ordinary and qualified amounts, basis returned, capital gain above basis, and end basis have separate columns.
 
-This repository is the Site-managed edition. Publishing this version does not update a separate GitHub repository or merge any pull requests.
+Keep deployment settings in the separate publishing environment. When publishing, copy the approved application files from GitHub, preserve the deployment settings there and serve only the built `dist/` directory.
