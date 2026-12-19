@@ -8,6 +8,7 @@ const yearOf=m=>Math.floor(m/12)
 const flowKeys='salary contributions growth pension ss other interest dividends paidInterest paidDividends withdrawals rmd sepp bufferDraw saved base health extras spending taxes gap seppGap rmdGap'.split(' ')
 const accountKeys='draw rmd sepp interest dividends contribution growth'.split(' ')
 const zeros=keys=>Object.fromEntries(keys.map(k=>[k,0]))
+const blankFlow=zeros(flowKeys), blankAccount=zeros(accountKeys)
 const stream=s=>({...s,from:month(s.start),to:s.end?month(s.end):Infinity})
 const payment=(s,m)=>m<s.from||m>s.to?0:s.amount*(1+s.cola/100)**Math.floor((m-s.from)/12)
 const orders={standard:['cash','brokerage','ira','roth'],deferred:['ira','cash','brokerage','roth'],roth:['roth','cash','brokerage','ira'],magi:['cash','brokerage','roth','ira']}
@@ -37,9 +38,12 @@ function annualize(rows,ytd){
   r.interestTax=r.interest>0?r.tax.total-tax({...ytd,ordinary:Math.max(0,ytd.ordinary-r.interest),investmentOrdinary:0}).total:0
   return r
 }
-export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=0,sequence=[]}={}){
+// Feasibility uses exactly the same cash-flow path as the ledger. A spending
+// search can stop at the first missed payment without keeping monthly history.
+export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=0,sequence=[],feasibility=false,goal=0}={}){
   const start=month(p.start), birth=month(p.birth), retire=month(p.retire), end=birth+p.endAge*12
   const release=Math.max(retire+60,birth+714),rmdStart=rmdAge(yearOf(birth))
+  const laterStart=p.split?Math.max(retire,birth+p.transition):Infinity
   const assets=p.accounts.map(a=>({...a,principal:a.balance,held:0}))
   const incomes=p.incomes.map(stream), expenses=p.expenses.map(stream)
   const orderFor=strategy=>{
@@ -69,8 +73,9 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
         if(j>=retire&&j<release)scheduled+=sum(assets,a=>a.type==='sepp'?a.sepp/12:0)
       }
     }
-    const r={year,age,date:iso(m),count:1,retired,opening:value(),guard:null,...zeros(flowKeys),
-      accounts:assets.map(a=>({opening:total(a),openingAccess:accessible(a,m,birth,retire,release),...zeros(accountKeys)})),
+    const stage=!retired?'working':!p.split?'single':m<laterStart?'early':'later'
+    const r={year,age,date:feasibility?null:iso(m),count:1,retired,stage,opening:value(),guard:null,...blankFlow,
+      accounts:assets.map(a=>({opening:total(a),openingAccess:feasibility?0:accessible(a,m,birth,retire,release),...blankAccount})),
       expenses:expenses.map(s=>retired?payment(s,m):0),
       incomes:incomes.map(s=>payment(s,m))}
     r.salary=retired?0:p.salary/12
@@ -87,10 +92,16 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       const cpi=(1+inflation/100)**ry
       r.health=(age<65?p.health:p.medicare)*cpi
       r.extras=sum(r.expenses,v=>v)
-      if(t%12===0){
-        const target=p.spend*(1+spendingShift/100)*cpi
-        base=p.mode==='percent'?r.opening*p.percent/1200:target*factor
-        if(p.mode==='guardrails'&&t>0&&base>0){
+      // Use one inflation clock for all dollar amounts. Switching stages
+      // resets the guardrail factor and the annual review schedule only.
+      const later=stage==='later', phaseMonth=later?m-laterStart:t
+      if(phaseMonth===0)factor=1
+      if(p.mode==='percent'){
+        if(phaseMonth%12===0)base=r.opening*(later?p.laterPercent:p.percent)/1200
+      }else{
+        const target=(later?p.laterSpend:p.spend)*(1+spendingShift/100)*cpi
+        base=target*factor
+        if(p.mode==='guardrails'&&phaseMonth>0&&phaseMonth%12===0&&base>0){
           const need=12*Math.max(0,base+r.health-r.pension-r.ss-r.other)
           const rate=r.opening>0?100*need/r.opening:need?Infinity:0
           const direction=rate>p.upper?-1:rate<p.lower&&r.opening>0?1:0
@@ -195,6 +206,7 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
     }
     prevTax=ytd.tax.total
     r.gap=left>1e-5?left:0
+    if(feasibility&&(r.gap>.005||r.seppGap>.005||r.rmdGap>.005))return false
     r.saved=Math.max(0,-left)
     r.buffer=buffer+=r.saved
     r.magiExceeded=Boolean(p.magi&&age<65&&retired&&ytd.tax.magi>p.magi+.005)
@@ -206,9 +218,11 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
         d.contribution=a.contribution
         r.contributions+=a.contribution
       }
+      if(feasibility)return
       d.balance=total(a)
       d.accessible=accessible(a,m,birth,retire,release)
     })
+    if(feasibility)continue
     r.balance=value()
     r.accessible=buffer+sum(r.accounts,a=>a.accessible)
     group.push(r)
@@ -219,6 +233,7 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       years.push(annualize(group,ytd))
     }
   }
+  if(feasibility)return value()>=goal
   const first=months.slice(retire-start,retire-start+12)
   return {months,years,atRetirement,ending:value(),firstGap:months.find(r=>r.gap>.005)||null,
     gap:sum(months,r=>r.gap),taxes:sum(months,r=>r.taxes),

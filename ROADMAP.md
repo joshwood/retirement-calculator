@@ -1,4 +1,4 @@
-# Version 2 scope and references
+# Version 3 scope and references
 
 ## Scope
 
@@ -6,7 +6,7 @@ The plan is deterministic and represents one owner. Joint filing assumes a spous
 
 Account access uses month resolution. The working plan assumes separation at retirement and permission for distributions. SEPP payments use a verified annual input. The fixed amortization worksheet is illustrative and does not validate a payment, authorize a transaction or determine a compliant election. Roth conversion lots, penalties for unqualified distributions, inherited accounts and joint-life RMD factors are outside scope. The assumed RMD age for 1959 is 73. Initial partial years omit earlier wages and distributions and use starting balances for required distributions.
 
-Custom guardrails adjust recurring base spending on retirement anniversaries. They are a simplified user-controlled rule. Scenario results and the budget search are conditional on deterministic inputs. None estimates a probability of success. The model does not quote investments, verify actual benefits, track transactions or link accounts.
+Custom guardrails adjust recurring base spending on spending phase anniversaries. They are a simplified user-controlled rule. Scenario results and the budget search are conditional on deterministic inputs. None estimates a probability of success. The model does not quote investments, verify actual benefits, track transactions or link accounts.
 
 ## Official references for future table updates
 

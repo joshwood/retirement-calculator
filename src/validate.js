@@ -86,6 +86,14 @@ function validateFlow(item, subject, isIncome) {
   }
 }
 
+// Check the old exact shape before filling the four new fields. In particular,
+// a version 2 wrapper may not smuggle in a partial or conflicting phase policy.
+const {split, transition, laterSpend, laterPercent, ...versionTwo} = plan
+export function upgradeVersionTwo(p) {
+  record(p, versionTwo, 'The version 2 plan')
+  return validate({...p, split:false, transition:714, laterSpend:p.spend, laterPercent:p.percent})
+}
+
 export function validate(p) {
   record(p, plan, 'The plan')
   label(p.name, 'the plan')
@@ -103,6 +111,10 @@ export function validate(p) {
   range(p.state, 'State tax rate (%)', 0, 20)
   range(p.inflation, 'Inflation (%)', 0, 20)
   range(p.spend, 'Base monthly spending')
+  requireValue(typeof p.split === 'boolean', 'Check the separate spending targets setting.')
+  range(p.transition, 'Spending transition age in months', 216, 1440, true)
+  range(p.laterSpend, 'Later monthly spending')
+  range(p.laterPercent, 'Later portfolio spending rate (%)', 0, 30)
   range(p.health, 'Monthly healthcare before 65')
   range(p.medicare, 'Monthly healthcare at 65 and later')
   range(p.magi, 'MAGI target')

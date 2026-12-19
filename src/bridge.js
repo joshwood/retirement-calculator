@@ -38,7 +38,7 @@ function bridge(p,x){
   <button class="btn" data-guide="${gap?.date||p.retire}">${icon('list',16)} ${gap?'Inspect gap':'First month'}</button></div>
   <section class="panel pad stack"><div class="between"><h2>Access at retirement</h2><button class="btn" data-nav="accounts">${icon('wallet',16)} Edit accounts</button></div>
   ${table(['Account','Opening balance','Available','Draws before 59½','Access terms'],rows)}
-  <p class="small muted">Available means discretionary access at the start of ${dateLabel(p.retire)}. Draws include 72(t) distributions. Interest and dividends paid directly to spending are separate. Check exact dates before using funds. The modeled 59½ month is ${dateLabel(iso(normal))}.</p></section>
+  <p class="small muted">Available means discretionary access at the start of ${dateLabel(p.retire)}. Draws include 72(t) distributions. Interest and dividends paid directly to spending are separate. Check exact dates before using funds. The modeled 59½ month is ${dateLabel(iso(normal))}.${p.split&&p.transition!==714?' Your spending transition does not change these access dates.':''}</p></section>
   <section class="panel pad stack"><h2>Accessible assets over time</h2><div class="plot" style="height:230px"></div><div class="legend"></div></section>`
 }
 export function renderBridge(root,p,x,apply){

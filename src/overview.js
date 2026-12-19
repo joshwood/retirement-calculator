@@ -1,3 +1,4 @@
+import {budgetText,spendingPeriods} from './budgets.js'
 import {esc,money,compact,pct,dateLabel,icon} from './ui.js'
 import {month,iso,modes} from './model.js'
 import {graph,legend,colors,dot,donut,events} from './chart.js'
@@ -34,7 +35,7 @@ export function renderOverview(root,p,x){
         <div class="between"><h2>Portfolio projection</h2>
         <div class="seg" role="group" aria-label="Projection view">${['Balance','Cash flow','Spending'].map((s,i)=>`<button data-plot="${i}" aria-pressed="${!i}">${s}</button>`).join('')}</div></div>
         <div class="plot"></div>
-        <div class="legend"></div>
+        <div class="between"><div class="legend"></div><button class="textbtn" data-nav="balances">By account ${icon('chevron',14)}</button></div>
       </section>
       <section class="panel pad mix">
         <div class="between"><h2>Income sources</h2>
@@ -42,6 +43,7 @@ export function renderOverview(root,p,x){
         <div class="mixbody"></div>
       </section>
     </div>
+    ${p.split?`<section class="panel pad between"><div class="small"><b>${p.mode==='percent'?'Annual portfolio share':'Monthly base'}</b> · ${budgetText(p)} · ${spendingPeriods(p,x).every(s=>s.active)?'Switch in '+dateLabel(iso(month(p.birth)+p.transition)):'Only '+first.stage+' target applies'}</div><button class="textbtn" data-nav="limits">Spending limits ${icon('chevron',14)}</button></section>`:''}
     <section class="panel annual">
       <div class="between"><h2>Annual cash flow</h2><div class="row">
       <select id="range" class="mini" aria-label="Years to display"><option value="all">All years</option><option value="ret">Retirement</option><option value="early">Before 59½</option><option value="guard">Guardrail changes</option><option value="gap">Funding gaps</option></select>
@@ -50,8 +52,8 @@ export function renderOverview(root,p,x){
       <p class="small muted">Select a year for monthly instructions. Income includes pensions, benefits, other payments and investment payouts. Gross draws include reused surplus. Saved is new surplus. Taxes exclude wage tax. Age is shown at the last modeled month.</p>
     </section>
     <section class="panel pad stack">
-    <div class="between"><h2>Spending policy</h2><button class="btn" data-nav="spending">${icon('pencil',15)} Edit spending</button></div>
-    <div>${modes[p.mode]} · ${p.mode==='guardrails'?pct(p.lower)+' to '+pct(p.upper)+' draw band · '+x.cuts+' cuts and '+x.raises+' raises':p.mode==='percent'?pct(p.percent)+' of opening assets each retirement year':pct(p.inflation)+' annual increase'}</div>
+    <div class="between"><h2>Spending policy</h2><div class="row"><button class="btn" data-nav="limits">Spending limits</button><button class="btn" data-nav="spending">${icon('pencil',15)} Edit spending</button></div></div>
+    <div>${modes[p.mode]} · ${p.mode==='guardrails'?pct(p.lower)+' to '+pct(p.upper)+' draw band · '+x.cuts+' cuts and '+x.raises+' raises':p.mode==='percent'?budgetText(p)+' of opening assets':pct(p.inflation)+' annual increase'}</div>
     ${p.mode==='guardrails'?`<div class="scroll"><table><thead><tr><th>Annual review</th><th>Need rate</th><th>Monthly base</th><th>Adjustment</th><th>New base</th></tr></thead><tbody>${retired.filter(m=>m.guard).map(({date,guard:g})=>`<tr><td>${dateLabel(date)}</td><td>${g.rate===null?'—':pct(g.rate)}</td><td>${money(g.before)}</td><td class="${g.change<0?'bad':'good'}">${Math.abs(g.change)<.005?'Hold':money(g.change)}</td><td>${money(g.after)}</td></tr>`).join('')}</tbody></table></div>`:''}
     </section>
   </div>`

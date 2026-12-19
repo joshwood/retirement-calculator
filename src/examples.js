@@ -23,7 +23,7 @@ const other = (name, amount, start, end = '', cola = 0, taxable = 100) =>
 const cost = (name, amount, start, end = '', cola = 0) =>
   ({...expense, name, amount, start, end, cola})
 
-export const blank = {...plan, name:'New plan', salary:0, spend:0, health:0, medicare:0,
+export const blank = {...plan, name:'New plan', salary:0, spend:0, laterSpend:0, health:0, medicare:0,
   accounts:[], incomes:[], expenses:[]}
 
 const base = {
@@ -40,6 +40,7 @@ const retired = {
 const examplesList = []
 function add(category, title, description, settings, template = base) {
   const scenario = structuredClone({...template, ...settings, name:title})
+  if(!scenario.split){scenario.laterSpend=scenario.spend;scenario.laterPercent=scenario.percent}
   examplesList.push({category, title, description, plan:scenario})
 }
 
@@ -47,9 +48,9 @@ const start = 'Start here'
 add(start, 'Early retirement',
   'Retire at 55 with four accounts. Bridge seven years to a pension and five more to Social Security.', {})
 add(start, 'Everything plan',
-  'Explore six account types, both interest options, Rule of 55, SEPP, pensions, Social Security, special expenses, taxes and guardrails.', {
+  'Explore two budgets, six account types, both interest options, Rule of 55, SEPP, pensions, Social Security, expenses, taxes and guardrails.', {
     birth:'1972-09', retire:'2027-08', endAge:100, salary:144000, state:3,
-    spend:6900, health:1050, medicare:550, mode:'guardrails', lower:3, upper:4.8,
+    spend:6900, split:true, transition:714, laterSpend:6250, health:1050, medicare:550, mode:'guardrails', lower:3, upper:4.8,
     strategy:'magi', magi:68000,
     accounts:[
       cash(120000, 4.25, 30000, true, 'Spending reserve'),
@@ -70,6 +71,19 @@ add(start, 'Everything plan',
       cost('Roof replacement', 23000, '2035-05', '2035-05'),
       cost('Home care', 4100, '2060-09', '2063-08', 4),
     ],
+  })
+add(start, 'Two spending targets',
+  'Retire at 55, spend more while traveling, then lower the monthly base at 59½. Compare both ceilings under market stress.', {
+    split:true, transition:714, spend:7200, laterSpend:4700,
+  })
+add(start, 'Higher spending after 65',
+  'Increase the base from $4,800 to $6,400 at 65, when the healthcare budget also changes.', {
+    split:true, transition:780, spend:4800, laterSpend:6400,
+  })
+add(start, 'Watch a reserve run low',
+  'Follow cash down to a protected $8,000 floor, then watch the brokerage account take over. Review monthly lows in Account balances.', {
+    spend:6200, split:true, laterSpend:5500,
+    accounts:[cash(100000,3.5,8000),stocks(340000,240000),ira(860000),roth(180000,80000)],
   })
 add(start, 'Already retired',
   'Start at 65 with pension checks arriving now and Social Security starting two years later.', {}, retired)
@@ -207,6 +221,10 @@ add(spending, 'Flexible travel budget',
 add(spending, 'Portfolio percentage',
   'Link base spending to 4% of portfolio value each year, with medical costs accounted for separately.', {
     mode:'percent', percent:4,
+  })
+add(spending, 'Two withdrawal rates',
+  'Reset the base from 5% to 3.5% of opening assets at 62. The pension starts in the same month.', {
+    split:true, transition:744,mode:'percent',percent:5,laterPercent:3.5,
   })
 add(spending, 'Inflation pressure',
   'See how a 4.5% annual increase in the retirement budget compares with an unchanged pension and slower benefit growth.', {

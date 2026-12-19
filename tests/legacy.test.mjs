@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {migrate} from '../src/legacy.js'
+import {migrate,read} from '../src/legacy.js'
+import {parsePlan,snapshot} from '../src/files.js'
 import {validate} from '../src/validate.js'
 import {project} from '../src/engine.js'
 
@@ -135,5 +136,67 @@ test('malformed prior files cannot inject extra data into the new plan', () => {
     const x=versionOne()
     change(x)
     assert.throws(()=>migrate(x),undefined,change.toString())
+  }
+})
+
+test('a version 1 file opens with its original single spending target and resaves in the current schema',()=>{
+  for (const mode of ['spending','percent']){
+    const file=versionOne()
+    Object.assign(file.plan,{mode,withdrawalPercent:5.75,spending:73520})
+    const {plan}=parsePlan(JSON.stringify(file))
+    assert.equal(plan.split,false)
+    assert.equal(plan.transition,714)
+    assert.equal(plan.laterSpend,plan.spend)
+    assert.equal(plan.laterPercent,5.75)
+    const saved=snapshot(plan)
+    assert.equal(JSON.parse(saved).version,3)
+    assert.deepEqual(parsePlan(saved).plan,plan)
+  }
+})
+
+test('distinct legacy accounts with repeated names receive separate traceable labels',()=>{
+  const input=versionOne()
+  input.accounts.push({...input.accounts[0],id:'b',balance:63178})
+  input.access.b={...input.access.a}
+  const {plan,notes}=migrate(input)
+  assert.deepEqual(plan.accounts.map(a=>[a.name,a.balance]),[['Main',500000],['Main (2)',63178]])
+  assert.ok(notes.some(n=>n.includes('numbered')))
+  assert.equal(input.accounts[1].name,'Main')
+})
+
+test('legacy RMD setting may differ when it has no effect throughout the converted horizon',()=>{
+  const input=versionOne()
+  input.plan.income.rmdEnabled=false
+  input.plan.years=35
+  const {plan,notes}=migrate(input)
+  assert.equal(plan.endAge,75)
+  assert.ok(project(plan).months.every(m=>m.rmd===0))
+  assert.ok(notes.some(n=>n.includes('Extending')))
+  input.plan.years=36
+  assert.throws(()=>migrate(input),/Required distributions/)
+  // For a later birthday, conversion adds months after the prior December.
+  input.plan.years=35
+  input.plan.birthDate='1986-06-01'
+  assert.throws(()=>migrate(input),/Required distributions/)
+})
+
+test('review can expose validated legacy assumptions without accepting them as a current projection',()=>{
+  for(const filing of ['survivor','head','separate']){
+    const input=versionOne()
+    Object.assign(input.plan,{filing,magiAddbacks:100})
+    input.plan.income.taxExemptInterest=500
+    assert.equal(read(input,true),input)
+    assert.throws(()=>migrate(input))
+    input.plan.magiAddbacks=-1
+    assert.throws(()=>read(input,true))
+    input.plan.magiAddbacks=0
+    input.plan.filing='unknown'
+    assert.throws(()=>read(input,true))
+    input.plan.filing='joint'
+    input.plan.income.taxExemptInterest=1e10
+    assert.throws(()=>read(input,true))
+    input.plan.income.taxExemptInterest=0
+    input.plan.unknown='secret'
+    assert.throws(()=>read(input,true))
   }
 })

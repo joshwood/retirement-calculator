@@ -11,7 +11,7 @@ import {printGuide} from '../src/guide.js'
 import {snapshot,parsePlan,csv} from '../src/files.js'
 import {account} from '../src/model.js'
 
-test('version 2 round trips with no result history or example data',()=>{
+test('current file round trips with no result history or example data',()=>{
   for(const {plan} of examples){
     const text=snapshot(plan)
     assert.deepEqual(parsePlan(text).plan,plan)

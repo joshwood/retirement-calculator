@@ -9,15 +9,19 @@ import {renderBridge} from './bridge.js'
 import {renderStress,renderCompare} from './analysis.js'
 import {methods,privacy} from './methods.js'
 import {download,csv,snapshot,parsePlan} from './files.js'
+import {renderBalances} from './balances.js'
+import {renderLimits} from './limits.js'
+import {reviewLegacy} from './review.js'
 const el=id=>document.getElementById(id)
 const content=el('content'),dialog=el('dialog'),nav=el('nav')
 const pages={
-  overview:['grid','Overview'],guide:['list','Withdrawal guide'],bridge:['clock','Early access'],taxes:['receipt','Tax analysis'],
+  overview:['grid','Overview'],guide:['list','Withdrawal guide'],balances:['chart','Account balances'],limits:['target','Spending limits'],bridge:['clock','Early access'],taxes:['receipt','Tax analysis'],
   stress:['stress','Stress tests'],compare:['compare','Compare plans'],
   timeline:['calendar','Timeline'],accounts:['wallet','Accounts'],income:['bank','Income'],spending:['pie','Spending'],rules:['sliders','Withdrawal rules'],
   methods:['book','How it works']
 }
-const editors=Object.keys(pages).slice(6,11)
+const editors=['timeline','accounts','income','spending','rules']
+const workspace=Object.keys(pages).filter(k=>!editors.includes(k)&&k!=='methods')
 let plan=examples[0].plan,result=project(plan),page='overview',pin=null,undo=[],redo=[],timer,dirty=false
 const btn=(act,symbol,label,cls='btn')=>`<button class="${cls}" data-do="${act}">${icon(symbol,17)}<span>${label}</span></button>`
 const menuItem=(act,symbol,label,sub)=>`<button class="menuitem" data-do="${act}">${icon(symbol,22)}<div><b>${label}</b><span>${sub}</span></div></button>`
@@ -73,14 +77,15 @@ function shell(){
   <button class="topbtn filled" data-do="export" aria-label="Export plan" title="Export plan">${icon('download',17)}<span>Export</span>${icon('down',14)}</button></div>`
   const links=ids=>ids.map(id=>`<button class="navbtn" data-nav="${id}" ${page===id?'aria-current="page"':''}>${icon(pages[id][0],18)}${pages[id][1]}${['accounts','income'].includes(id)?'<span>'+(id==='accounts'?plan.accounts.length:plan.incomes.length)+'</span>':''}</button>`).join('')
   nav.classList.remove('open')
-  nav.innerHTML=`<div class="navtitle">Workspace</div>${links(Object.keys(pages).slice(0,6))}
+  nav.innerHTML=`<div class="navtitle">Workspace</div>${links(workspace)}
   <div class="navtitle">Plan inputs</div>${links(editors)}
   <div class="navbottom"><div><button class="navbtn" data-do="examples">${icon('layers')}Example plans<span>${examples.length}</span></button>${links(['methods'])}</div></div>`
   const heading=el('heading')
-  const report=['guide','overview','taxes'].includes(page)
+  const report=['guide','overview','taxes','balances'].includes(page)
   heading.innerHTML=`<div class="row"><h1>${page==='overview'?'Plan overview':pages[page][1]}</h1>${report?status(plan,result):''}</div>
-    <div class="row">${page==='overview'?btn('new','plus','New plan')+btn('examples','layers','Example plans'):page==='guide'?btn('monthly','download','Monthly CSV'):page==='taxes'?btn('annual','download','Annual CSV'):''}
-    ${report?btn('print','print','Print plan','btn primary'):editors.includes(page)?'<button class="btn" data-nav="overview">'+icon('chart',16)+' View projection</button>':''}</div>`
+    <div class="row">${page==='overview'?btn('new','plus','New plan')+btn('examples','layers','Example plans'):page==='guide'||page==='balances'?btn('monthly','download','Monthly CSV'):page==='taxes'?btn('annual','download','Annual CSV'):''}
+    ${page==='spending'?'<button class="btn" data-nav="limits">Spending limits</button>':page==='accounts'?'<button class="btn" data-nav="balances">Account balances</button>':''}
+    ${report?btn('print','print','Print plan','btn primary'):page==='limits'?'<button class="btn" data-nav="spending">Edit spending</button>':editors.includes(page)?'<button class="btn" data-nav="overview">'+icon('chart',16)+' View projection</button>':''}</div>`
 }
 function render(next,year){
   page=next
@@ -90,6 +95,8 @@ function render(next,year){
   shell()
   if(editors.includes(page))renderEditor(content,page,plan,apply)
   else if(page==='overview')renderOverview(content,plan,result)
+  else if(page==='balances')renderBalances(content,plan,result)
+  else if(page==='limits')renderLimits(content,plan,result)
   else if(page==='bridge')renderBridge(content,plan,result,apply)
   else if(page==='guide')renderGuide(content,plan,result,year)
   else if(page==='taxes')renderTaxes(content,plan,result)
@@ -112,16 +119,31 @@ function chooseExample(){
   el('find').oninput=el('group').onchange=list;list();el('find').focus()
 }
 function openFile(){
-  modal('Open a plan file',`<div class="stack"><p>Choose a planner JSON export. The file is read in this tab and is never uploaded.</p><input type="file" id="file" accept=".json,application/json" aria-label="Choose plan file"><div id="read" role="status"></div></div>`)
+  modal('Open a plan file',`<div class="stack"><p>Choose a planner JSON export from this or an earlier version. The file stays in this tab. CSV reports do not contain all plan settings.</p><input type="file" id="file" accept=".json,application/json" aria-label="Choose plan file"><div id="read" role="status"></div></div>`)
   el('file').onchange=async e=>{
     const f=e.target.files[0],target=el('read')
     target.replaceChildren()
     if(!f)return
     try{
       if(f.size>256*1024)throw new Error('The plan file exceeds 256 KB.')
-      const {plan:p,notes}=parsePlan(await f.text())
-      target.innerHTML=`<div class="stack"><b>${esc(p.name)}</b><div>${p.accounts.length} accounts · Retirement ${dateLabel(p.retire)} · ${money(p.accounts.reduce((n,a)=>n+a.balance,0))} starting balance</div>${notes.map(t=>'<p class="warn">'+esc(t)+'</p>').join('')}<button class="btn primary">Open this plan</button></div>`
-      target.querySelector('button').onclick=()=>{dialog.close();change(p,'overview')}
+      const text=await f.text()
+      if(!target.isConnected||e.target.files[0]!==f)return
+      const preview=({plan:p,notes})=>{
+        target.innerHTML=`<div class="stack"><b>${esc(p.name)}</b><div>${p.accounts.length} accounts · Retirement ${dateLabel(p.retire)} · ${money(p.accounts.reduce((n,a)=>n+a.balance,0))} starting balance</div>${notes.map(t=>'<p class="warn">'+esc(t)+'</p>').join('')}<button class="btn primary">Open this plan</button></div>`
+        target.querySelector('button').onclick=()=>{dialog.close();change(p,'overview')}
+      }
+      try{preview(parsePlan(text))}
+      catch(err){
+        target.textContent=err.message
+        if(text.includes('"version"')){
+          let input
+          try{input=JSON.parse(text)}catch{return}
+          if(input?.format==='retirement-calculator'&&input.version===1){
+            const review=document.createElement('div')
+            try{if(reviewLegacy(review,text,preview))target.replaceChildren(review)}catch{}
+          }
+        }
+      }
     }catch(err){target.textContent=err.message}
   }
 }

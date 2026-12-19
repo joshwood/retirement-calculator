@@ -2,7 +2,8 @@
 // Age clock assumes birth on day one of the specified birth month.
 // "retire" is the first month of spending and the last month is before endAge birthday.
 // salary is gross annual, used for taxes only before retirement, contributions are external.
-// spend and health amounts monthly in retirement dollars, inflation starts at retirement.
+// spend, laterSpend and health amounts are monthly in retirement dollars.
+// split enables a separate target at transition (account owner's age in months).
 // cash floor in nominal dollars, interest paid monthly to spending or held separately without earning.
 // brokerage yield paid to spending from retirement, reinvested before; growth is price only.
 // Type 'work' is employer pretax plan separation assumed on retirement.
@@ -17,6 +18,7 @@ export const plan = {
  name:'Early retirement',start:'2027-01',birth:'1975-01',retire:'2030-01',endAge:95,
  salary:115000,filing:'joint',state:0,inflation:2.5,spend:6200,health:700,medicare:400,
  strategy:'standard',magi:0,mode:'fixed',percent:4,lower:3,upper:5,step:10,min:80,max:125,
+ split:false,transition:714,laterSpend:6200,laterPercent:4,
  accounts:[],incomes:[],expenses:[]
 }
 export const accountTypes={cash:'Cash reserve',brokerage:'Taxable brokerage',ira:'Traditional IRA',work:'401(k) / 403(b)',roth:'Roth IRA',sepp:'72(t) SEPP IRA'}

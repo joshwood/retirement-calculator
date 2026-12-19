@@ -19,7 +19,7 @@ function scale(n){
   return [1,1.25,1.5,2,2.5,3,4,5,6,7.5,8,10].map(v=>v*unit).find(v=>v*4>=n)
 }
 export function events(p,x){
-  const dates=[[p.retire,'Retire'],[p.incomes.find(i=>i.type==='pension')?.start,'Pension'],[p.incomes.find(i=>i.type==='ss')?.start,'Soc. Sec.'],[x.months.find(m=>m.rmd>0)?.date,'RMDs']]
+  const dates=[[p.retire,'Retire'],[x.months.find(r=>r.stage==='later'&&r.date>p.retire&&r.age===p.transition/12)?.date,'Budget'],[p.incomes.find(i=>i.type==='pension')?.start,'Pension'],[p.incomes.find(i=>i.type==='ss')?.start,'Soc. Sec.'],[x.months.find(m=>m.rmd>0)?.date,'RMDs']]
   return dates.filter(([d])=>d&&d>=p.start&&d<=x.months.at(-1).date).map(([d,name])=>[+d.slice(0,4),name,dateLabel(d)])
 }
 // Each series is [label, values, color, dashed]. Points refer to calendar year closes.
@@ -86,4 +86,3 @@ export function graph(el,rows,series,marks=[],format=money,axis=axisValue){
 }
 graph.id=0
 export const legend=series=>series.map(([label,,c,d])=>'<span><i style="border-top:3px '+(d?'dashed':'solid')+' '+c+'"></i>'+esc(label)+'</span>').join('')
-

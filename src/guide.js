@@ -1,3 +1,5 @@
+import {stageLabel,spendingPeriods} from './budgets.js'
+import {accountHistory} from './balances.js'
 import {esc,money,dateLabel,pct,icon} from './ui.js'
 import {iso,month,strategies,accountTypes,incomeTypes,modes} from './model.js'
 
@@ -9,7 +11,7 @@ const amt=n=>present(Math.abs(n))?money(n):'<span class="g-dash">—</span>'
 const shortMonth=s=>dateLabel(s).slice(0,3)
 const income=r=>r.pension+r.ss+r.other
 const yieldPaid=r=>r.paidInterest+r.paidDividends
-const phase=r=>r.retired===0?'Working':r.retired<r.count?'Transition':'Retired'
+const phase=r=>r.count===1?stageLabel(r.stage):r.retired===0?'Working':r.retired<r.count?'Transition':'Retired'
 const when=(p,date)=>{
   const n=month(date)-month(p.birth)
   return 'Age '+Math.floor(n/12)+(n%12?' yr '+n%12+' mo':'')
@@ -31,6 +33,7 @@ const first=(rows,test)=>rows.find(test)?.date
 const accountLabel=(p,i)=>esc(p.accounts[i].name)
 const nav=(to,caption)=>`<button type="button" class="btn" data-nav="${to}">${caption}</button>`
 
+const switchDate=(p,result)=>p.split&&month(p.birth)+p.transition>month(p.retire)?first(result.months,r=>r.stage==='later'):null
 function milestones(p,result){
   const events=[
     [p.start,'Plan begins'],[p.retire,'Retirement'],
@@ -42,6 +45,7 @@ function milestones(p,result){
     [first(result.months,r=>r.guard?.after<r.guard?.before),'First spending cut'],
     [result.months.at(-1).date,'Plan ends']
   ]
+  events.push([switchDate(p,result),'Later spending target begins'])
   if(p.accounts.some(a=>a.type==='sepp')){
     events.push([iso(Math.max(month(p.birth)+714,month(p.retire)+60)),'SEPP lock ends'])
   }
@@ -82,6 +86,7 @@ function actionNotes(p,y,r,rows){
   for(const m of active){
     const events=[]
     if(m.date===p.retire)events.push('Retirement spending begins.')
+    if(m.stage==='later'&&month(m.date)===month(p.birth)+p.transition&&m.date!==p.retire)events.push('Switch to the later target. Monthly base spending is now '+money(m.base)+'.')
     if(month(m.date)===month(p.birth)+714)events.push('Age 59½. Confirm the exact access date and any remaining restrictions.')
     if(month(m.date)===month(p.birth)+780 && m.retired)events.push('Healthcare spending switches to the age 65 budget.')
     for(const i of p.incomes){
@@ -180,7 +185,7 @@ export function renderGuide(root,p,result,year){
       ${periodControls(p,result,y,m,rows)}${actionNotes(p,y,r,rows)}${cashLedger(p,y,r,rows)}
       ${accounts(p,r)}${schedule(y,rows,m)}
       <div class="g-nav"><span class="muted small">Review account restrictions and tax rules before moving money.</span>
-      ${nav('rules','Withdrawal rules')}${nav('taxes','Tax analysis')}</div></div>`
+      ${nav('balances','Account balances')}${nav('rules','Withdrawal rules')}${nav('taxes','Tax analysis')}</div></div>`
     bindYears(root,y,(next,sel)=>{
       const yr=byYear(result,next),list=inYear(result,next)
       const key=m?String(next)+m.date.slice(4):null
@@ -281,13 +286,18 @@ const paperTable=(keys,rows,wide=[])=>`<table><thead><tr>${keys.map((k,i)=>'<th 
   <tbody>${rows.map(row=>'<tr>'+row.map((v,i)=>'<td class="'+(wide.includes(i)?'g-wide':'')+'">'+v+'</td>').join('')+'</tr>').join('')}</tbody></table>`
 function planPrint(p,result){
   const retirement=atDate(result,p.retire)
+  const targets=spendingPeriods(p,result).filter(s=>s.active).map(s=>{
+    const later=s.key==='later'
+    const amount=p.mode==='percent'?pct(later?p.laterPercent:p.percent)+' of opening assets annually':money(later?p.laterSpend:p.spend)+' per month in retirement-start dollars'
+    return stageLabel(s.key)+' · '+dateLabel(s.from)+' – '+dateLabel(s.to)+' · '+amount+'.'
+  }).join(' ')
   const guard=p.mode==='guardrails'?`Review at ${pct(p.lower)} and ${pct(p.upper)} once a year. Adjust by ${pct(p.step)} within ${pct(p.min)}–${pct(p.max)} of inflation-adjusted spending.`:''
   return `<h1>${esc(p.name)}</h1>
     <p>Retirement withdrawal guide · ${dateLabel(p.start)} – ${dateLabel(result.months.at(-1).date)} · Nominal US dollars</p>
     <h2>Plan settings</h2>
     <p>Retirement starts ${dateLabel(p.retire)} (${when(p,p.retire).toLowerCase()}). Assets at retirement are ${money(result.atRetirement)}. Projected final balance is ${money(result.ending)}.
     ${result.firstGap?'<b>First funding gap in '+dateLabel(result.firstGap.date)+'. Total unfunded amount is '+money(result.gap)+'.</b>':'No modeled funding gap.'}</p>
-    <p>${modes[p.mode]}. ${p.mode==='percent'?pct(p.percent)+' of assets each year':money(p.spend)+' a month at retirement'}. Healthcare adds ${money(p.health)} before age 65 and ${money(p.medicare)} from 65 in retirement dollars. Inflation is ${pct(p.inflation)}. ${guard}</p>
+    <p>${modes[p.mode]}. ${p.split?targets+(p.mode==='fixed'?'':' Each phase restarts the annual review cycle.'):(p.mode==='percent'?pct(p.percent)+' of assets each year':money(p.spend)+' a month at retirement')+'.'} Healthcare adds ${money(p.health)} before age 65 and ${money(p.medicare)} from 65 in retirement dollars. Inflation is ${pct(p.inflation)}. ${guard}</p>
     <p>Withdrawal order · ${strategies[p.strategy]}. Use surplus cash first. ${p.filing==='joint'?'Joint':'Single'} filing, ${pct(p.state)} flat state tax, ${money(p.salary)} gross annual salary while working. ${p.magi?'Pre-65 ACA MAGI target of '+money(p.magi)+'.':''}</p>
     <h2>Opening accounts</h2>
     ${p.accounts.length?paperTable(['Account','Type','Balance','Monthly adds','Growth','Yield','Access and basis'],p.accounts.map(a=>[
@@ -326,6 +336,8 @@ export function printGuide(p,result){
   const start=result.months.findIndex(r=>r.date===p.retire)
   const firstYear=result.months.slice(start,start+12)
   const annual=result.years
+  const changeover=switchDate(p,result)
+  const history=accountHistory(p,result).accounts
   return `<article class="guide-print">${planPrint(p,result)}
     <h2 class="g-page">Opening retirement withdrawals</h2>
     <p>Use income and paid yield first. Move the gross amounts below, then reserve taxes and fund spending. Save any surplus separately. A gap requires another funding source or a spending change.</p>
@@ -333,6 +345,9 @@ export function printGuide(p,result){
     firstYear.map(r=>[dateLabel(r.date),money(income(r)+yieldPaid(r)),printedMoves(p,r),money(r.spending),money(r.taxes),amt(r.saved),amt(r.gap)]),[2])}
     <h2>Key dates</h2>
     <p>${milestones(p,result).map(([d,label])=>'<b>'+dateLabel(d)+'</b> · '+esc(label)).join(' &nbsp; / &nbsp; ')}</p>
+    ${history.length?'<h2>Account low points</h2><p>Includes opening and month-end balances after funding. Drawdowns include withdrawals.</p>'+paperTable(['Account','Lowest balance','When','Largest decline','Final balance'],history.map(a=>[
+      esc(a.name),a.low===null?'—':money(a.data[a.low].balance),a.low===null?'Unfunded':a.low===0?'Opening':dateLabel(result.months[a.low-1].date),a.decline===null?'—':pct(a.decline),money(a.data.at(-1).balance)
+    ]),[0]):''}
     <h2>Reading the annual schedules</h2>
     <p>Use the monthly schedule in the app for timing. Gross withdrawals include RMDs, 72(t) payments and surplus cash draws. Never add those again. Interest is taxed as earned, including amounts held in cash. Tax reserves exclude taxes covered by wages.</p>
     <p>Before age 59½, verify employer exceptions and Roth basis. Changing a 72(t) schedule can cause retroactive additional tax and interest. Values round to whole dollars. Do not use rounded figures for 72(t) payments. Verify exact annual amounts and timing with the custodian, and review valuations with a qualified professional.</p>
@@ -344,7 +359,7 @@ export function printGuide(p,result){
     <p>Amounts are gross. Verify required payments and current balances first. Monthly values can change within a year. “Accessible” is the amount available at the end of the period after modeled restrictions.</p>
     ${paperTable(['Year','Age','Withdraw by account','Gross draws','Accessible','Review'],
       annual.map(r=>[r.year,Math.floor(r.age),printedMoves(p,r),money(r.withdrawals),money(r.accessible),
-      [printedAlerts(r),r.guard&&r.guard.before!==r.guard.after?guardText(r.guard):''].filter(Boolean).join(' · ')||'—']),[2,5])}
+      [changeover&&r.year===yearsOf(changeover)?'Later target from '+dateLabel(changeover):'',printedAlerts(r),r.guard&&r.guard.before!==r.guard.after?guardText(r.guard):''].filter(Boolean).join(' · ')||'—']),[2,5])}
     <h2 class="g-page">Annual tax estimates</h2>
     <p>AGI includes taxable Social Security. ACA MAGI adds back untaxed benefits. The state estimate is a percentage of AGI. Annual estimates exclude unmodeled months, credits, itemized deductions and payroll taxes. Future brackets after 2027 follow assumed inflation.</p>
     ${paperTable(['Year','Cash interest','Taxable SS','AGI','ACA MAGI','Taxable','Federal','State','Plan reserve'],

@@ -142,3 +142,14 @@
 .edit-age-fields {display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .edit-age-fields .edit-field {width:92px}
 .edit-age-fields .edit-help {align-self:center;margin-top:20px}
+.edit-phase-age {border:0;padding:0;margin:0;min-width:0}
+.edit-phase-age legend {padding:0;margin-bottom:6px;font-size:.875rem;line-height:1.35;font-weight:600}
+.edit-phase-age>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.edit-stage-info {display:grid;gap:8px;background:var(--bg);padding:12px 14px;border-radius:7px}
+.edit-stage-dates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.edit-stage-dates>div {display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:.875rem}
+.edit-stage-dates span {color:var(--muted)}
+@container editor (max-width:520px) {
+  .edit-stage-dates {grid-template-columns:minmax(0,1fr)}
+  .edit-phase-age>div {grid-template-columns:minmax(0,1fr) minmax(90px,1fr)}
+}

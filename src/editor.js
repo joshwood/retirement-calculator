@@ -82,6 +82,7 @@ function milestones(p) {
     ['Retirement length',interval(until-retire)]
   ]
   return '<div class="edit-stats">'+events.map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')+'</div>'+
+    (p.split?explain('Later spending target from '+dateLabel(iso(born+p.transition))+' · '+(born+p.transition<=retire?'Only the later target is active.':born+p.transition>=until?'Only the early target is active.':'Both spending targets are active.')):'')+
     (p.accounts.some(a=>a.type==='work' && a.rule55) && year(p.retire)<year(p.birth)+55
       ?notice('The selected employer plan cannot use the Rule of 55 at this separation date.'):'')+
     (p.accounts.some(a=>a.type==='sepp') && retire-born>=714
@@ -165,32 +166,73 @@ function flowHint(a,p,isIncome) {
   return age>=0?explain(`Starts at age ${interval(age)}${a.end===a.start?' · One payment':a.end?' · '+(month(a.end)-month(a.start)+1)+' scheduled months':''}`):''
 }
 
-function spending(p) {
+function phaseAge(p) {
+  return {years:Math.floor(p.transition/12),months:p.transition%12}
+}
+function transitionControl(age) {
+  const options=Array.from({length:12},(_,i)=>`<option value="${i}" ${i===age.months?'selected':''}>${i} mo</option>`).join('')
+  return `<fieldset class="edit-phase-age">
+    <legend>Later retirement begins at age</legend>
+    <div>
+      <label class="edit-control"><input type="number" data-phase="years" aria-label="Transition age in years" value="${esc(age.years)}" min="18" max="${age.months?119:120}" step="1" required autocomplete="off"><span>yr</span></label>
+      <label class="edit-control"><select data-phase="months" aria-label="Additional transition months">${options}</select></label>
+    </div>
+  </fieldset>`
+}
+function stageHint(p) {
+  if(!Number.isInteger(p.transition)||!number(p.transition,216,1440))return notice('Set a transition age between 18 and 120 years.')
+  const retire=month(p.retire), change=month(p.birth)+p.transition, end=month(p.birth)+p.endAge*12
+  const dated=m=>dateLabel(iso(m))
+  const active=(first,last)=>first>=last?'Outside plan':first===last-1?dated(first):dated(first)+' – '+dated(last-1)
+  const range=(early,a,b)=>`<div><span>${early?'Early':'Later'} retirement</span><b>${active(a,b)}</b></div>`
+  const bands=`<div class="edit-stage-dates">${range(true,retire,Math.min(change,end))}${range(false,Math.max(change,retire),end)}</div>`
+  if(change<=retire)return bands+explain('You reach the transition age by retirement. Only the later target applies.')
+  if(change>=end)return bands+explain('The transition is beyond the last plan month. Only the early target applies.')
+  if(p.mode==='percent'||!number(p.inflation,0,20)||!number(p.laterSpend))return bands
+  const escalated=p.laterSpend*(1+p.inflation/100)**Math.floor((change-retire)/12)
+  return bands+explain(`The later base starts at <b>${money(escalated)} per month</b> in ${dated(change)} after inflation.`)
+}
+function spending(p,age) {
   const f=fields(p)
+  const percent=p.mode==='percent'
+  const single=percent?f.rate('percent','Annual portfolio share',0,30,'Sets the base budget for each retirement year.'):
+      f.usd('spend','Monthly base budget','After tax, excluding healthcare and additional expenses.')
   let body=grid(f.select('mode','Spending method',modes),
-    p.mode==='percent'?f.rate('percent','Annual portfolio share',0,30,'Sets the base budget for each retirement year.'):
-      f.usd('spend','Monthly base budget','After tax, excluding healthcare and additional expenses.'),
+    p.split?transitionControl(age):single,
     f.rate('inflation','Annual inflation',0,20,'Shared with the timeline assumptions.'))
+  body=f.check('split','Set different targets for early and later retirement')+body
+  if(p.split){
+    const target=(early)=>{
+      const phase=early?'Early':'Later'
+      return percent?f.rate(early?'percent':'laterPercent',phase+' annual portfolio share'):
+        f.usd(early?'spend':'laterSpend',phase+' monthly base')
+    }
+    body+=grid(target(true),target(false))+
+      explain((percent?'Each rate applies to the opening balance at the start of its phase and resets annually.':'Use retirement-start dollars for both targets. Inflation applies on each retirement anniversary.')+
+        ' Healthcare, taxes and additional expenses are separate. The transition age only changes the spending target.')+
+      '<div class="edit-stage-info" role="status" data-update="phases">'+stageHint(p)+'</div>'
+  }
   if (p.mode==='guardrails') body+=
     '<div class="edit-divider"><h3>Annual guardrail review</h3></div>'+
-    explain('On each retirement anniversary, the plan divides annualized base spending and healthcare, less scheduled outside income, by opening assets. A low rate raises the base budget and a high rate cuts it. Changes carry forward. Healthcare and extra expenses are never cut.')+
+    explain((p.split?'Each phase starts at its own inflation-adjusted target, with the first review 12 months later. ':'')+'At each review, the plan divides annualized base spending and healthcare, less scheduled outside income, by opening assets. A low rate raises the base budget and a high rate cuts it. Healthcare and extra expenses are never cut.')+
     grid(f.rate('lower','Raise below',0,100,'Lower draw rate.'),
       f.rate('upper','Cut above',0,100,'Upper draw rate.'),
       f.rate('step','Adjustment size',.01,100,'Change to the prior budget.'),
       f.rate('min','Minimum budget',0,100,'Share of inflation-adjusted base.'),
       f.rate('max','Maximum budget',100,500,'Share of inflation-adjusted base.'))+
     '<div data-update="rails">'+railsHint(p)+'</div>'
-  if (p.mode==='fixed') body+=explain('The base budget starts in retirement dollars and increases with inflation. Choose Spending guardrails to adjust it as portfolio needs change.')
-  if (p.mode==='percent') body+=explain('Your budget can fall as assets decline. Income sources help fund that budget. Healthcare and additional expenses are added separately.')
+  if (p.mode==='fixed'&&!p.split) body+=explain('The base budget starts in retirement dollars and increases with inflation. Choose Spending guardrails to adjust it as portfolio needs change.')
+  if (percent) body+=explain('Your budget can fall as assets decline. Income sources help fund that budget. Healthcare and additional expenses are added separately.')
   return card('Retirement spending',body)+card('Monthly healthcare',grid(
     f.usd('health','Before age 65','Include premiums and out-of-pocket costs.'),
     f.usd('medicare','Age 65 and later','Include Medicare and supplemental costs.'))+
     explain('Enter both estimates in retirement-start dollars. Healthcare costs rise with the plan inflation rate.'))+list(p,'expenses')
 }
 function railsHint(p) {
-  if (![p.lower,p.upper,p.min,p.max,p.spend,p.step].every(n=>number(n))) return ''
+  if (![p.lower,p.upper,p.min,p.max,p.spend,p.step].every(n=>number(n))||p.split&&!number(p.laterSpend)) return ''
   if (p.lower>=p.upper) return notice('The upper rate must exceed the lower rate.')
-  return `<div class="edit-callout">Base spending stays between <b>${money(p.spend*p.min/100)}</b> and <b>${money(p.spend*p.max/100)}</b> per month in retirement-start dollars.</div>`
+  const band=n=>`<b>${money(n*p.min/100)} – ${money(n*p.max/100)}</b>`
+  return `<div class="edit-callout">Monthly range in retirement-start dollars · ${p.split?'Early '+band(p.spend)+' · Later '+band(p.laterSpend):band(p.spend)}</div>`
 }
 
 function accessInfo(a,p) {
@@ -290,6 +332,10 @@ function nextRecord(group,p,source) {
 const render={timeline,accounts:p=>list(p,'accounts'),income:p=>list(p,'incomes'),spending,rules}
 export function renderEditor(root,page,plan,apply) {
   let p=structuredClone(plan)
+  let age=phaseAge(plan)
+  // Matching values remain paired until a separate target has been entered.
+  let linkDollars=!plan.split&&plan.spend===plan.laterSpend
+  let linkRate=!plan.split&&plan.percent===plan.laterPercent
   const form=document.createElement('form')
   form.className='edit-form'
   form.autocomplete='off'
@@ -318,7 +364,7 @@ export function renderEditor(root,page,plan,apply) {
     form.querySelector('[type="submit"]').disabled=!dirty
   }
   function draw() {
-    form.innerHTML=render[page](p)+
+    form.innerHTML=render[page](p,age)+
       `<div class="edit-bar panel">
         <span data-state aria-live="polite"></span>
         <button type="button" class="btn ghost" data-edit-action="discard">Discard</button>
@@ -335,6 +381,16 @@ export function renderEditor(root,page,plan,apply) {
   }
   function change(e) {
     const el=e.target, path=el.dataset.field
+    if(el.dataset.phase){
+      const key=el.dataset.phase
+      age[key]=el.value===''?'':Number(el.value)
+      const total=age.years*12+age.months
+      p.transition=Number.isInteger(age.years)&&number(total,216,1440)?total:null
+      form.querySelector('[data-phase="years"]').max=age.months?119:120
+      form.querySelector('[data-update="phases"]').innerHTML=stageHint(p)
+      refreshDirty()
+      return
+    }
     if(el.matches('[data-age-month],[data-age-year]')){
       byAge(el.closest('.edit-age'),p)
       return
@@ -352,6 +408,27 @@ export function renderEditor(root,page,plan,apply) {
       el.closest('.edit-item').querySelector('[data-field$=".end"]').value=value
     }
     obj[k]=value
+    if(page==='spending'&&!parts.length){
+      if(k==='laterSpend')linkDollars=false
+      if(k==='laterPercent')linkRate=false
+      if(!p.split&&k==='spend'&&linkDollars&&number(value))p.laterSpend=value
+      if(!p.split&&k==='percent'&&linkRate&&number(value,0,30))p.laterPercent=value
+      if(k==='split'){
+        if(!p.split){
+          if(!number(p.laterSpend))p.laterSpend=plan.laterSpend
+          if(!number(p.laterPercent,0,30))p.laterPercent=plan.laterPercent
+          if(!Number.isInteger(p.transition)){
+            p.transition=plan.transition
+            age=phaseAge(plan)
+          }
+        }else{
+          if(linkDollars&&number(p.spend))p.laterSpend=p.spend
+          if(linkRate&&number(p.percent,0,30))p.laterPercent=p.percent
+        }
+        redrawField(path)
+        return
+      }
+    }
     if(k==='type') {
       if(obj.name===types[group][old] || !obj.name.trim())obj.name=uniqueName(p[group],types[group][value],obj)
       if(group==='accounts'){
@@ -368,7 +445,7 @@ export function renderEditor(root,page,plan,apply) {
     }
     if(k==='mode' || k==='strategy'){
       if(k==='mode'){
-        const limits={lower:[0,100],upper:[0,100],max:[100,500],min:[0,100],step:[.01,100],percent:[0,30],spend:[0,1e9]}
+        const limits={lower:[0,100],upper:[0,100],max:[100,500],min:[0,100],step:[.01,100],percent:[0,30],spend:[0,1e9],laterPercent:[0,30],laterSpend:[0,1e9]}
         for(const [key,range] of Object.entries(limits)){
           if(!number(obj[key],...range))obj[key]=plan[key]
         }
@@ -390,7 +467,10 @@ export function renderEditor(root,page,plan,apply) {
         if(obj.type==='cash')update('cash',cashExample(obj))
       }else update('flow',flowHint(obj,p,group==='incomes'))
     }else if(page==='timeline')update('milestones',milestones(p))
-    else if(page==='spending')update('rails',railsHint(p))
+    else if(page==='spending'){
+      update('rails',railsHint(p))
+      if(p.split)update('phases',stageHint(p))
+    }
     refreshDirty()
   }
   form.addEventListener('toggle',e=>{
@@ -419,6 +499,9 @@ export function renderEditor(root,page,plan,apply) {
     const action=button.dataset.editAction
     if(action==='discard'){
       p=structuredClone(plan)
+      age=phaseAge(plan)
+      linkDollars=!plan.split&&plan.spend===plan.laterSpend
+      linkRate=!plan.split&&plan.percent===plan.laterPercent
       opened.clear()
       draw()
       return

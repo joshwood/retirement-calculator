@@ -3,15 +3,7 @@ import {money,esc,icon,pct,dateLabel} from './ui.js'
 import {graph,colors,legend} from './chart.js'
 import {risk,metric} from './overview.js'
 import {modes,strategies} from './model.js'
-const scenarios=[
- ['Early market loss',{shock:-30},'A 30% drop in noncash assets in the retirement month. Normal returns resume immediately.'],
- ['Lost decade',{sequence:Array(10).fill(-5)},'Annual growth falls by 5 percentage points for the first ten retirement years.'],
- ['Persistent inflation',{inflationShift:2},'Inflation rises by 2 points from the projection start. Independent income adjustments remain unchanged.'],
- ['Lower returns',{returnShift:-2},'Annual growth falls by 2 points for all noncash accounts from the projection start.'],
- ['Losses first',{sequence:[-25,-12,4,12,21]},'Annual growth shifts by −25, −12, +4, +12 and +21 points over the first five retirement years.'],
- ['Gains first',{sequence:[21,12,4,-12,-25]},'The same shifts in reverse order. Compare with Losses first to isolate sequence risk.'],
- ['Combined shock',{shock:-20,inflationShift:1,returnShift:-1},'A 20% loss at retirement, inflation 1 point higher and annual growth 1 point lower from the start.']
-]
+import {scenarios,calculateLimit,budgetText} from './budgets.js'
 const gap=x=>risk(x)?'<b class="bad">'+dateLabel(risk(x).date)+'</b>':'<span class="good">None</span>'
 const floor=x=>Math.min(...x.months.filter(m=>m.retired).map(m=>m.balance))
 const panel=(title,body)=>`<section class="panel pad stack"><h2>${title}</h2>${body}</section>`
@@ -21,20 +13,7 @@ const comparison=(root,a,b,label)=>{
   root.querySelector('.legend').innerHTML=legend(series)
 }
 export function solveSpending(p,options,goal){
-  const clears=spend=>{
-    const trial=project({...p,mode:'fixed',spend},options)
-    return !risk(trial)&&trial.ending>=goal
-  }
-  if(!clears(0))return null
-  let lo=0,hi=10000
-  while(hi<1e9&&clears(hi)){lo=hi;hi=Math.min(1e9,hi*2)}
-  if(hi===1e9&&clears(hi))return hi
-  while(hi-lo>1){
-    const mid=Math.floor((lo+hi)/2)
-    if(clears(mid))lo=mid
-    else hi=mid
-  }
-  return lo
+  return calculateLimit(p,options,goal,'level').amount
 }
 export function renderStress(root,p,x,apply){
   const editable=[['shock','Loss at retirement (%)',-25,-100,0],['returnShift','Growth change (pts)',-1,-15,15],['inflationShift','Inflation change (pts)',1,-p.inflation,10]]
@@ -44,7 +23,7 @@ export function renderStress(root,p,x,apply){
     <p id="stressnote" class="muted small"></p>
     <div class="plot" style="height:260px"></div><div class="legend"></div></section>
     ${panel('Test results',`<div class="scroll"><table><thead><tr><th>Scenario</th><th>First gap</th><th>Total gap</th><th>Lowest balance</th><th>Spending cuts</th><th>End balance</th></tr></thead><tbody></tbody></table></div><p class="small muted">Select a scenario to plot it. Lowest balance uses retirement month ends. Cuts count guardrail reductions. These are deterministic tests with no probability assigned.</p>`)}
-    ${panel('Find a monthly spending limit',`<p class="small muted">Estimate the highest inflation-adjusted monthly base that funds every month and preserves a chosen ending balance. Healthcare, scheduled expenses and taxes are separate. This test uses fixed spending, even for a guardrail or percentage plan.</p>
+    ${panel('Test one level budget',`<p class="small muted">Estimate the highest inflation-adjusted monthly base that funds every month and preserves a chosen ending balance. Healthcare, scheduled expenses and taxes are separate. This test uses a single fixed budget across all retirement months. For separate early and later limits, see <button class="textbtn" data-nav="limits">Spending limits</button>.</p>
     <form id="solve" class="inlinefields" autocomplete="off"><label>Return path<select name="path"><option value="base">Current plan</option><option value="stress">Selected stress</option></select></label><label>Minimum ending balance ($)<input name="goal" type="number" min="0" max="1000000000" value="0" required></label><button class="btn primary">Calculate limit</button></form><div id="limit" role="status"></div>`)}
     </div>`
   const select=root.querySelector('#shock'),custom=root.querySelector('#custom'),limit=root.querySelector('#limit')
@@ -75,8 +54,8 @@ export function renderStress(root,p,x,apply){
     limit.innerHTML='<span class="muted">Checking monthly cash flow…</span>'
     requestAnimationFrame(()=>{
       const n=solveSpending(p,stressed?opts:{},+solve.elements.goal.value)
-      limit.innerHTML=n===null?'<p class="warn">Even a zero base budget does not satisfy this target. Check the bridge, required costs and ending balance.</p>':`<div class="note stack"><b>${money(n)} per month · ${stressed?stressName:'Current plan'}</b><p>This estimate uses a whole-dollar search and assumes higher spending is harder to fund. It leaves no margin beyond the target. Applying it changes only the spending policy and base amount.</p><div><button id="adopt" class="btn">Use this fixed budget</button></div></div>`
-      if(n!==null)limit.querySelector('button').onclick=()=>apply({...p,mode:'fixed',spend:n})
+      limit.innerHTML=n===null?'<p class="warn">Even a zero base budget does not satisfy this target. Check the bridge, required costs and ending balance.</p>':`<div class="note stack"><b>${money(n)} per month · ${stressed?stressName:'Current plan'}</b><p>This estimate uses a whole-dollar search and assumes higher spending is harder to fund. It leaves no margin beyond the target. Applying it replaces both phases with one inflation-adjusted monthly budget.</p><div><button id="adopt" class="btn">Use this fixed budget</button></div></div>`
+      if(n!==null)limit.querySelector('button').onclick=()=>apply({...p,mode:'fixed',split:false,spend:n,laterSpend:n})
     })
   }
   show()
@@ -87,7 +66,7 @@ export function renderCompare(root,p,x,pin){
   const leftLabel=pin?'Snapshot':'Alternative'
   const rows=[
     ['Plan',esc(p.name),esc(ref.name)],['Retirement',dateLabel(p.retire),dateLabel(ref.retire)],['Horizon',dateLabel(x.months.at(-1).date),dateLabel(y.months.at(-1).date)],
-    ['Spending policy',modes[p.mode],modes[ref.mode]],['Withdrawal order',strategies[p.strategy],strategies[ref.strategy]],
+    ['Spending policy',modes[p.mode],modes[ref.mode]],['Base targets',budgetText(p),budgetText(ref)],['Withdrawal order',strategies[p.strategy],strategies[ref.strategy]],
     ['At retirement',money(x.atRetirement),money(y.atRetirement)],['First month spending',...([x,y].map(r=>money(r.months.find(m=>m.retired).spending)))],
     ['Initial draw rate',x.atRetirement?pct(x.firstRate):'—',y.atRetirement?pct(y.firstRate):'—'],['First gap',gap(x),gap(y)],
     ['Total gap',money(x.gap),money(y.gap)],['Guardrail cuts / raises',...[x,y].map(r=>r.cuts+' / '+r.raises)],

@@ -1,6 +1,6 @@
 // Version 1 imports are one-way, in-memory conversions of parsed JSON.
 // The caller checks file size and asks the user to review the notes first.
-// Every output field comes from a known primitive or a version 2 template.
+// Every output field comes from a known primitive or the current template.
 import {account, income, plan, month, iso} from './model.js'
 import {validate} from './validate.js'
 import {rmdAge} from './tax.js'
@@ -27,7 +27,9 @@ function shape(value, label, schema) {
 const inRange = (n, low, high) => n >= low && n <= high
 const integer = (n, low, high) => Number.isInteger(n) && inRange(n, low, high)
 
-function read(input) {
+// Review can inspect the broader v1 tax schema. Applying a reviewed file
+// must still go through migrate(), which calls read() in strict mode.
+export function read(input, forReview=false) {
   shape(input, 'scenario', {format:'text', version:'amount', accounts:'list', access:'object',
     plan:'object', household:'amount', savingsYears:'amount'})
   check(input.format === 'retirement-calculator' && input.version === 1,
@@ -47,11 +49,12 @@ function read(input) {
     method:'text', annualPayment:'amount', rate:'amount', acknowledged:'flag'})
   check(integer(p.startYear, 2026, 2100) && integer(p.years, 1, 80) &&
     integer(p.retirementAgeMonths, 216, 1200), 'Check the original start year, retirement age and projection length.')
-  check(['single','joint'].includes(p.filing),
+  check((forReview?['single','joint','head','separate','survivor']:['single','joint']).includes(p.filing),
     'This planner currently supports only single and married filing jointly. It cannot convert this filing status.')
   check(['spending','percent'].includes(p.mode) && ['spending','magi'].includes(p.strategy),
     'The original spending method or withdrawal order is unsupported.')
-  check(!p.magiAddbacks && !i.taxExemptInterest,
+  check(forReview ? inRange(p.magiAddbacks,0,1e8) && inRange(i.taxExemptInterest,0,1e8)
+    : !p.magiAddbacks && !i.taxExemptInterest,
     'Version 1 MAGI addbacks and tax-exempt interest cannot be represented safely in this planner.')
   check([p.salary,p.spending,p.magiTarget,i.socialSecurityMonthly].every(n => inRange(n,0,1e8)) &&
     inRange(p.inflation,0,20) && inRange(i.socialSecurityCola,0,20) &&
@@ -76,6 +79,7 @@ function read(input) {
       (o.rothFirstYear === null || integer(o.rothFirstYear,1998,p.startYear)),
       'Check the original basis, prior balance and Roth contribution year.')
   }
+  return input
 }
 
 // The old engine starts regular spending and benefit checks on the first
@@ -110,6 +114,8 @@ export function migrate(input) {
     mode:p.mode==='percent'?'percent':'fixed',
     percent:p.withdrawalPercent, spend:p.spending*(1+p.inflation/100)**offset/12,
     accounts:[], incomes:[], expenses:[]}
+  next.laterSpend=next.spend
+  next.laterPercent=next.percent
   const notes = [
     'Taxes now use updated tables and monthly funding. The old savings horizon and household reference are omitted.',
     p.mode==='percent'
@@ -145,6 +151,9 @@ export function migrate(input) {
       'The original SEPP dates do not match this monthly model. Only schedules beginning at retirement with the same payment count can be imported.')
     notes.push('SEPP uses the entered annual amount in monthly installments. Verify actual dates and amounts before taking any distributions.')
   }
+  const names = new Set()
+  let renamed=false
+  const beforeRmd=month(birth)+12*next.endAge<=firstRmdYear*12
   for (const a of accounts) {
     const o = access[a.id]
     check(Object.hasOwn(typeMap,a.type),
@@ -152,6 +161,15 @@ export function migrate(input) {
     const type = sp.enabled && a.id===sp.accountId?'sepp':typeMap[a.type]
     const mapped = {...account,name:a.name,type,balance:a.balance,contribution:a.monthlyContribution,
       growth:a.priceGrowth,yield:a.incomeYield,basis:0}
+    // Names were not unique in version 1. Preserve every separate account.
+    if(a.name.length<=60){
+      for(let n=2;names.has(mapped.name.trim().toLowerCase());n++){
+        const suffix=' ('+n+')'
+        mapped.name=a.name.slice(0,60-suffix.length).trimEnd()+suffix
+        renamed=true
+      }
+      names.add(mapped.name.trim().toLowerCase())
+    }
     if (type==='cash') {
       check(a.priceGrowth===0, 'A cash account has separate price growth. Only a simple interest rate can be imported for cash.')
       mapped.payout=false
@@ -176,7 +194,7 @@ export function migrate(input) {
       mapped.rule55=o.rule55
     }
     if (type==='sepp') mapped.sepp=sp.annualPayment
-    if (rank[type]===3) {
+    if (rank[type]===3&&!beforeRmd) {
       check(i.rmdEnabled && (birthYear!==1959 || i.rmd1959Age===73),
         'Required distributions are automatic here. The original RMD settings cannot be preserved.')
       check(p.startYear<firstRmdYear || o.priorYearBalance===null || o.priorYearBalance===a.balance,
@@ -184,6 +202,9 @@ export function migrate(input) {
     }
     next.accounts.push(mapped)
   }
+  if (renamed) notes.push('Repeated account names have numbered labels so the guide can distinguish each balance.')
+  if (beforeRmd && !i.rmdEnabled && next.accounts.some(a=>rank[a.type]===3))
+    notes.push('This plan ends before required distributions begin. Extending it will enable automatic required payments.')
   if (next.strategy==='custom') next.accounts.sort((a,b) => rank[a.type]-rank[b.type])
   if (next.accounts.some(a=>a.type==='cash' && a.yield))
     notes.push('Cash earns taxable simple interest. Interest is held separately and remains available for withdrawals.')
