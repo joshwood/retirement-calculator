@@ -73,11 +73,11 @@ add(start, 'Everything plan',
     ],
   })
 add(start, 'Two spending targets',
-  'Retire at 55, spend more while traveling, then lower the monthly base at 59½. Compare both ceilings under market stress.', {
+  'Retire at 55, spend more while traveling, then lower the monthly base at 59½. Compare the two budgets in the withdrawal guide.', {
     split:true, transition:714, spend:7200, laterSpend:4700,
   })
 add(start, 'Cash bridge, later shortfall',
-  'A zero-interest reserve covers five years. In Spending limits, select Market drop + inflation + lower growth to see where the later budget falls short.', {
+  'A zero-interest reserve covers five years. In Stress tests, select Market drop + inflation + lower growth to see where the later budget falls short.', {
     birth:'1972-07',retire:'2027-01',endAge:90,salary:0,split:true,transition:714,
     spend:4000,laterSpend:5000,inflation:0,health:0,medicare:0,
     accounts:[cash(300000,0),{...roth(1000000,0,0),growth:5}],incomes:[],

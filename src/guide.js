@@ -286,7 +286,7 @@ const paperTable=(keys,rows,wide=[])=>`<table><thead><tr>${keys.map((k,i)=>'<th 
   <tbody>${rows.map(row=>'<tr>'+row.map((v,i)=>'<td class="'+(wide.includes(i)?'g-wide':'')+'">'+v+'</td>').join('')+'</tr>').join('')}</tbody></table>`
 function planPrint(p,result){
   const retirement=atDate(result,p.retire)
-  const targets=spendingPeriods(p,result).filter(s=>s.active).map(s=>{
+  const targets=spendingPeriods(p).filter(s=>s.active).map(s=>{
     const later=s.key==='later'
     const amount=p.mode==='percent'?pct(later?p.laterPercent:p.percent)+' of opening assets annually':money(later?p.laterSpend:p.spend)+' per month in retirement-start dollars'
     return stageLabel(s.key)+' · '+dateLabel(s.from)+' – '+dateLabel(s.to)+' · '+amount+'.'

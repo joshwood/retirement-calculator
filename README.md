@@ -8,7 +8,7 @@ A static U.S. retirement cash-flow planner for one account owner with optional j
 2. Provide your account balances, cost or contribution basis, nominal rates and early access assumptions. For a cash reserve, set the annual simple interest rate, protected principal and interest payout option.
 3. Schedule pensions, Social Security, other income, healthcare and extra spending. Specify an inflation-linked budget, custom guardrails or a percentage policy. Enable separate early and later targets in Spending.
 4. Check Early access for gaps before age 59½ and compare retirement dates. Review taxes and the Withdrawal guide for specific years and months. Stress tests include seven market and inflation paths, custom inputs and a fixed-budget search.
-5. Inspect month-end balances, depletion, peak drawdowns and protected reserves in Account balances. Spending limits checks your actual plan under eight scenarios, separates spending capacity by phase from lifetime limits and shows the month and reason for each first gap. Try the Cash bridge, later shortfall example.
+5. Inspect month-end balances, depletion, peak drawdowns and protected reserves in Account balances. Try the Cash bridge, later shortfall example in Stress tests to see how a market loss affects the first funding gap.
 6. Use Compare plans to pin a temporary reference, then edit the active plan or load an example.
 7. Export a JSON snapshot to resume later, a monthly or annual CSV ledger, or a printable guide. Treat saved financial documents as private. The offline HTML export contains only the program and examples.
 

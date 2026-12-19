@@ -12,7 +12,7 @@ export function status(p,x){
 export const metric=(label,value,detail,symbol)=>`<div class="stat"><div>${symbol?icon(symbol,17):''}${label}</div><strong>${value}</strong><span>${detail}</span></div>`
 const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0)
 export function spendingHighlights(p,x){
-  return spendingPeriods(p,x).filter(s=>s.active).map(s=>{
+  return spendingPeriods(p).filter(s=>s.active).map(s=>{
     const r=x.months[month(s.from)-month(p.start)]
     const label=s.key==='early'?'Early spending':'Later spending'
     const detail=dateLabel(r.date)+' · Age '+ageAt(p,r.date)
@@ -55,7 +55,7 @@ export function renderOverview(root,p,x){
         <div class="mixbody"></div>
       </section>
     </div>
-    ${p.split?`<section class="panel pad between"><div class="small"><b>${p.mode==='percent'?'Annual portfolio share':'Monthly base'}</b> · ${budgetText(p)} · ${spendingPeriods(p,x).every(s=>s.active)?'Switch in '+dateLabel(iso(month(p.birth)+p.transition)):'Only '+first.stage+' target applies'}</div><button class="textbtn" data-nav="limits">Spending limits ${icon('chevron',14)}</button></section>`:''}
+    ${p.split?`<section class="panel pad between"><div class="small"><b>${p.mode==='percent'?'Annual portfolio share':'Monthly base'}</b> · ${budgetText(p)} · ${spendingPeriods(p).every(s=>s.active)?'Switch in '+dateLabel(iso(month(p.birth)+p.transition)):'Only '+first.stage+' target applies'}</div><button class="textbtn" data-nav="stress">Stress tests</button></section>`:''}
     <section class="panel annual">
       <div class="between"><h2>Annual cash flow</h2><div class="row">
       <select id="range" class="mini" aria-label="Years to display"><option value="all">All years</option><option value="ret">Retirement</option><option value="early">Before 59½</option><option value="guard">Guardrail changes</option><option value="gap">Funding gaps</option></select>
@@ -64,7 +64,7 @@ export function renderOverview(root,p,x){
       <p class="small muted">Select a year for monthly instructions. Income includes pensions, benefits, other payments and investment payouts. Gross draws include reused surplus. Saved is new surplus. Taxes exclude wage tax. Age is shown at the last modeled month.</p>
     </section>
     <section class="panel pad stack">
-    <div class="between"><h2>Spending policy</h2><div class="row"><button class="btn" data-nav="limits">Spending limits</button><button class="btn" data-nav="spending">${icon('pencil',15)} Edit spending</button></div></div>
+    <div class="between"><h2>Spending policy</h2><button class="btn" data-nav="spending">${icon('pencil',15)} Edit spending</button></div>
     <div>${modes[p.mode]} · ${p.mode==='guardrails'?pct(p.lower)+' to '+pct(p.upper)+' draw band · '+x.cuts+' cuts and '+x.raises+' raises':p.mode==='percent'?budgetText(p)+' of opening assets':pct(p.inflation)+' annual increase'}</div>
     ${p.mode==='guardrails'?`<div class="scroll"><table><thead><tr><th>Annual review</th><th>Need rate</th><th>Monthly base</th><th>Adjustment</th><th>New base</th></tr></thead><tbody>${retired.filter(m=>m.guard).map(({date,guard:g})=>`<tr><td>${dateLabel(date)}</td><td>${g.rate===null?'—':pct(g.rate)}</td><td>${money(g.before)}</td><td class="${g.change<0?'bad':'good'}">${Math.abs(g.change)<.005?'Hold':money(g.change)}</td><td>${money(g.after)}</td></tr>`).join('')}</tbody></table></div>`:''}
     </section>

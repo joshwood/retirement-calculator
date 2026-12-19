@@ -10,12 +10,11 @@ import {renderStress,renderCompare} from './analysis.js'
 import {methods,privacy} from './methods.js'
 import {download,csv,snapshot,parsePlan} from './files.js'
 import {renderBalances} from './balances.js'
-import {renderLimits} from './limits.js'
 import {reviewLegacy} from './review.js'
 const el=id=>document.getElementById(id)
 const content=el('content'),dialog=el('dialog'),nav=el('nav')
 const pages={
-  overview:['grid','Overview'],guide:['list','Withdrawal guide'],balances:['chart','Account balances'],limits:['target','Spending limits'],bridge:['clock','Early access'],taxes:['receipt','Tax analysis'],
+  overview:['grid','Overview'],guide:['list','Withdrawal guide'],balances:['chart','Account balances'],bridge:['clock','Early access'],taxes:['receipt','Tax analysis'],
   stress:['stress','Stress tests'],compare:['compare','Compare plans'],
   timeline:['calendar','Timeline'],accounts:['wallet','Accounts'],income:['bank','Income'],spending:['pie','Spending'],rules:['sliders','Withdrawal rules'],
   methods:['book','How it works']
@@ -84,8 +83,8 @@ function shell(){
   const report=['guide','overview','taxes','balances'].includes(page)
   heading.innerHTML=`<div class="row"><h1>${page==='overview'?'Plan overview':pages[page][1]}</h1>${report?status(plan,result):''}</div>
     <div class="row">${page==='overview'?btn('new','plus','New plan')+btn('examples','layers','Example plans'):page==='guide'||page==='balances'?btn('monthly','download','Monthly CSV'):page==='taxes'?btn('annual','download','Annual CSV'):''}
-    ${page==='spending'?'<button class="btn" data-nav="limits">Spending limits</button>':page==='accounts'?'<button class="btn" data-nav="balances">Account balances</button>':''}
-    ${report?btn('print','print','Print plan','btn primary'):page==='limits'?'<button class="btn" data-nav="spending">Edit spending</button>':editors.includes(page)?'<button class="btn" data-nav="overview">'+icon('chart',16)+' View projection</button>':''}</div>`
+    ${page==='accounts'?'<button class="btn" data-nav="balances">Account balances</button>':''}
+    ${report?btn('print','print','Print plan','btn primary'):editors.includes(page)?'<button class="btn" data-nav="overview">'+icon('chart',16)+' View projection</button>':''}</div>`
 }
 function render(next,year){
   page=next
@@ -96,7 +95,6 @@ function render(next,year){
   if(editors.includes(page))renderEditor(content,page,plan,apply)
   else if(page==='overview')renderOverview(content,plan,result)
   else if(page==='balances')renderBalances(content,plan,result)
-  else if(page==='limits')renderLimits(content,plan,result)
   else if(page==='bridge')renderBridge(content,plan,result,apply)
   else if(page==='guide')renderGuide(content,plan,result,year)
   else if(page==='taxes')renderTaxes(content,plan,result)

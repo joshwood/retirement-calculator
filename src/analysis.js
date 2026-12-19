@@ -3,7 +3,7 @@ import {money,esc,icon,pct,dateLabel} from './ui.js'
 import {graph,colors,legend} from './chart.js'
 import {risk,metric} from './overview.js'
 import {modes,strategies} from './model.js'
-import {scenarios,calculateLimit,budgetText} from './budgets.js'
+import {scenarios,budgetText} from './budgets.js'
 const gap=x=>risk(x)?'<b class="bad">'+dateLabel(risk(x).date)+'</b>':'<span class="good">None</span>'
 const floor=x=>Math.min(...x.months.filter(m=>m.retired).map(m=>m.balance))
 const panel=(title,body)=>`<section class="panel pad stack"><h2>${title}</h2>${body}</section>`
@@ -13,7 +13,22 @@ const comparison=(root,a,b,label)=>{
   root.querySelector('.legend').innerHTML=legend(series)
 }
 export function solveSpending(p,options,goal){
-  return calculateLimit(p,options,goal,'level').amount
+  // Search a single inflation-adjusted base using the full monthly cash flow.
+  const fits=spend=>project({...p,mode:'fixed',split:false,spend},{...options,feasibility:true,goal})
+  if(!fits(0))return null
+  const cap=1_000_000_000
+  let lo=0,hi=10000
+  while(fits(hi)){
+    if(hi===cap)return cap
+    lo=hi
+    hi=Math.min(hi*2,cap)
+  }
+  while(hi-lo>1){
+    const mid=Math.floor((lo+hi)/2)
+    if(fits(mid))lo=mid
+    else hi=mid
+  }
+  return lo
 }
 export function renderStress(root,p,x,apply){
   const editable=[['shock','Loss at retirement (%)',-25,-100,0],['returnShift','Growth change (pts)',-1,-15,15],['inflationShift','Inflation change (pts)',1,-p.inflation,10]]
@@ -23,7 +38,7 @@ export function renderStress(root,p,x,apply){
     <p id="stressnote" class="muted small"></p>
     <div class="plot" style="height:260px"></div><div class="legend"></div></section>
     ${panel('Test results',`<div class="scroll"><table><thead><tr><th>Scenario</th><th>First gap</th><th>Total gap</th><th>Lowest balance</th><th>Spending cuts</th><th>End balance</th></tr></thead><tbody></tbody></table></div><p class="small muted">Select a scenario to plot it. Lowest balance uses retirement month ends. Cuts count guardrail reductions. These are deterministic tests with no probability assigned.</p>`)}
-    ${panel('Test one level budget',`<p class="small muted">Estimate the highest inflation-adjusted monthly base that funds every month and preserves a chosen ending balance. Healthcare, scheduled expenses and taxes are separate. This test uses a single fixed budget across all retirement months. For separate early and later limits, see <button class="textbtn" data-nav="limits">Spending limits</button>.</p>
+    ${panel('Test one level budget',`<p class="small muted">Estimate the highest inflation-adjusted monthly base that funds every month and preserves a chosen ending balance. Healthcare, scheduled expenses and taxes are separate. This test uses a single fixed budget across all retirement months.</p>
     <form id="solve" class="inlinefields" autocomplete="off"><label>Return path<select name="path"><option value="base">Current plan</option><option value="stress">Selected stress</option></select></label><label>Minimum ending balance ($)<input name="goal" type="number" min="0" max="1000000000" value="0" required></label><button class="btn primary">Calculate limit</button></form><div id="limit" role="status"></div>`)}
     </div>`
   const select=root.querySelector('#shock'),custom=root.querySelector('#custom'),limit=root.querySelector('#limit')
