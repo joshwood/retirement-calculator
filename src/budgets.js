@@ -8,7 +8,7 @@ export const scenarios=[
  ['Lower returns',{returnShift:-2},'Annual growth falls by 2 points for all noncash accounts from the projection start.'],
  ['Losses first',{sequence:[-25,-12,4,12,21]},'Annual growth shifts by −25, −12, +4, +12 and +21 points over the first five retirement years.'],
  ['Gains first',{sequence:[21,12,4,-12,-25]},'The same shifts in reverse order. Compare with Losses first to isolate sequence risk.'],
- ['Combined shock',{shock:-20,inflationShift:1,returnShift:-1},'A 20% loss at retirement, inflation 1 point higher and annual growth 1 point lower from the start.']
+ ['Market drop + inflation + lower growth',{shock:-20,inflationShift:1,returnShift:-1},'Noncash assets drop 20% at retirement. From the start of the projection, inflation runs 1 percentage point higher and annual noncash growth runs 1 point lower.']
 ]
 export const paths=[['Base case',{},'Uses your plan’s growth and inflation assumptions.'],...scenarios]
 export const boundary=p=>month(p.birth)+(p.split?p.transition:714)

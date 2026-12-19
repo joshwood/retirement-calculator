@@ -11,9 +11,20 @@ export function status(p,x){
 }
 export const metric=(label,value,detail,symbol)=>`<div class="stat"><div>${symbol?icon(symbol,17):''}${label}</div><strong>${value}</strong><span>${detail}</span></div>`
 const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0)
+export function spendingHighlights(p,x){
+  return spendingPeriods(p,x).filter(s=>s.active).map(s=>{
+    const r=x.months[month(s.from)-month(p.start)]
+    const label=s.key==='early'?'Early spending':'Later spending'
+    const detail=dateLabel(r.date)+' · Age '+ageAt(p,r.date)
+    const breakdown=money(r.base)+' base + '+money(r.health)+' healthcare + '+money(r.extras)+' extra expenses'
+    const amount=`<button class="spending-month" data-guide="${r.date}" title="${breakdown}. Open monthly guide." aria-label="${label}, ${money(r.spending)} per month in ${dateLabel(r.date)}. ${breakdown}. Open monthly guide.">${money(r.spending)}<small>/mo</small></button>`
+    return metric(label,amount,detail,'coins')
+  })
+}
 export function renderOverview(root,p,x){
   const first=x.months.find(r=>r.retired),last=x.months.at(-1)
   const retired=x.months.filter(r=>r.retired)
+  const highlights=spendingHighlights(p,x)
   const notices=[]
   if(risk(x)){
     const f=risk(x)
@@ -24,11 +35,12 @@ export function renderOverview(root,p,x){
   if(magi.length)notices.push(`<div class="warn between">ACA income exceeds the target in ${magi.length} year${magi.length===1?'':'s'}, starting in ${magi[0].year}.<button class="btn" data-nav="taxes">Review taxes</button></div>`)
   root.innerHTML=`<div class="stack">
     ${notices.join('')}
-    <section class="panel stats">
+    <section class="panel stats overview-stats${highlights.length===2?' two-phases':''}">
     ${metric('At retirement',money(x.atRetirement),dateLabel(p.retire)+' · Age '+ageAt(p,p.retire),'wallet')}
-    ${metric('Monthly spending',money(first.spending),'First month, with healthcare','coins')}
-    ${metric('Initial draw rate',x.atRetirement?pct(x.firstRate):'—','First '+Math.min(12,retired.length)+' months, net of surplus','percent')}
+    ${highlights.join('')}
+    ${metric('Initial draw rate',x.atRetirement?pct(x.firstRate):'—','First '+Math.min(12,retired.length)+' months · Net draws','percent')}
     ${metric('Ending balance',money(x.ending),dateLabel(last.date)+' · Nominal','trend')}
+    <p class="spending-key">Select a spending amount for its breakdown. Each shows the first month of that phase in that month’s dollars, including healthcare and extra expenses.</p>
     </section>
     <div class="charts">
       <section class="panel pad stack plot-panel">

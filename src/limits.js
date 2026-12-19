@@ -15,9 +15,9 @@ function card(k,period,ref,records,complete){
   return `<section class="panel limit-card ${level?'uniform':''}">
     <h2>${stageLabel(k)}</h2><span class="small muted">${range}</span>
     ${!level&&!info.active?'<p class="muted small">No months in this phase.</p>':`<div class="limit-row">
-    <div><span>Base case</span><strong>${display(base)}</strong></div>
-    <div><span>Lowest tested</span><strong class="${valueClass(low)}">${display(low)}</strong></div></div>
-    <div class="limit-driver">${low?esc(low.name)+(low.failed?' · '+explain(low):''):'Checking scenarios…'}</div>
+    <div><span>Base ceiling</span><strong>${display(base)}</strong></div>
+    <div><span>Worst case tested</span><strong class="${valueClass(low)}">${display(low)}</strong></div></div>
+    <div class="limit-driver">${low?'Scenario · '+esc(low.name)+(low.failed?' · '+explain(low):''):'Checking scenarios…'}</div>
     <p class="small muted">${level?'Same monthly base in both phases.':both?`Holds ${peer} spending at <b>${money(fixed)}</b>/mo.`:'Only this phase occurs in the plan.'}</p>`}
     </section>`
 }
@@ -37,18 +37,19 @@ export function renderLimits(root,p,x){
   const label=p.mode==='percent'?'The percentage plan uses the first projected base of each phase, converted to retirement-start dollars.':p.mode==='guardrails'?'This test keeps the original targets without guardrail cuts or raises.':''
   root.innerHTML=`<div class="stack limits">
     <section class="panel pad stack">
-    <div class="between wrap"><h2>Monthly base spending</h2><span class="tag">${icon('lock',14)} Analysis only</span></div>
-    <p class="small">Each limit tests the full timeline, including taxes, healthcare and extra expenses. The amounts below cover <b>base spending only</b> in ${dateLabel(p.retire)} dollars. ${keys.length===3?label+' Each base input sets the amount held fixed when testing the other phase.':'The test uses a fixed monthly base adjusted for inflation.'}</p>
+    <div class="between wrap"><h2>Monthly spending ceilings</h2><span class="tag">${icon('lock',14)} Analysis only</span></div>
+    <p class="small">Each ceiling estimates the most you can spend on your <b>monthly base</b> in ${dateLabel(p.retire)} dollars after covering taxes, healthcare and extra expenses. ${keys.length===3?label+' Each base input sets the amount held fixed when testing the other phase.':'The test uses a fixed monthly base adjusted for inflation.'}</p>
     <form class="inlinefields" autocomplete="off">${periods.filter(v=>keys.length===3&&v.active).map(s=>`<label>${labelFor(s.key)} base ($/mo)<input name="${s.key}" type="number" min="0" max="${Math.max(1e9,s.amount)}" step="any" value="${s.amount}" required></label>`).join('')}
     <label>Ending reserve ($)<input name="goal" type="number" min="0" max="1000000000" value="0" required></label>
     <button class="btn primary">Recalculate</button><button class="btn" type="reset">Reset</button></form>
     <div class="between wrap small muted"><span>${p.split?'Selected transition age · '+threshold+'.':'One plan target. Analysis boundary · age 59½.'} The ending reserve counts all assets, including protected and pretax balances, in final-year dollars.</span><span role="status"></span></div>
     </section>
+    <div class="limit-readout"><b>Worst case tested</b> is the lowest monthly ceiling across the base case and seven stress scenarios. The scenario below each amount produced that limit. Actual results could be worse.</div>
     <div class="limit-grid"></div>
     <div class="note">${keys.length===3?'<b>Use one limit at a time.</b> Raising either target leaves less for the other phase. The level column tests a single budget across both. ':''}“No fit” means even $0 in that column leaves an uncovered month, a missed required payment or an unmet ending reserve.</div>
-    <section class="panel limit-table"><div class="between wrap"><h2>Scenario limits</h2><button class="btn" data-nav="stress">${icon('stress',16)} Stress tests</button></div>
-      <div class="scroll"><table><thead><tr><th>Return path</th>${keys.map(k=>'<th>'+labelFor(k)+' / mo</th>').join('')}</tr></thead><tbody></tbody></table></div>
-      <p class="small muted">Open a row for the assumptions. The whole-dollar search assumes higher spending is harder to fund. Lowest tested includes the base case and seven stress scenarios. These are estimated ceilings, with no safety margin beyond protected cash and the ending reserve. More severe outcomes are possible.</p>
+    <section class="panel limit-table"><div class="between wrap"><h2>Monthly ceilings by scenario</h2><button class="btn" data-nav="stress">${icon('stress',16)} Stress tests</button></div>
+      <div class="scroll"><table><thead><tr><th>Scenario</th>${keys.map(k=>'<th>'+labelFor(k)+' / mo</th>').join('')}</tr></thead><tbody></tbody></table></div>
+      <p class="small muted">Open a row for the assumptions. The whole-dollar search assumes higher spending is harder to fund. The estimates leave no safety margin beyond protected cash and the ending reserve.</p>
     </section></div>`
   const form=root.querySelector('form'),cards=root.querySelector('.limit-grid'),body=root.querySelector('tbody'),status=root.querySelector('[role=status]')
   let generation=0

@@ -89,3 +89,20 @@ test('single-phase screen finishes, reopens from cache, and cancels stale comput
     }
   }finally{globalThis.setTimeout=timer}
 })
+
+import {spendingHighlights} from '../src/overview.js'
+test('overview uses each active phase’s first cash-flow month with healthcare, inflation and extras',()=>{
+  const p={...simple,transition:720,endAge:61,health:200,inflation:10,expenses:[{name:'Visit',amount:150,start:'2028-01',end:'2028-01',cola:0}]}
+  const rows=spendingHighlights(p,project(p))
+  assert.equal(rows.length,2)
+  assert.match(rows[0],/Early spending.*data-guide="2027-01".*\$700<small>\/mo/)
+  assert.match(rows[1],/Later spending.*data-guide="2028-01".*\$1,470<small>\/mo/)
+  const one={...p,split:false}
+  assert.match(spendingHighlights(one,project(one))[1],/data-guide="2027-07".*\$700<small>\/mo/)
+  for(const transition of [708,744]){
+    const q={...p,transition}
+    const active=spendingHighlights(q,project(q))
+    assert.equal(active.length,1)
+    assert.match(active[0],transition===708?/Later spending/:/Early spending/)
+  }
+})

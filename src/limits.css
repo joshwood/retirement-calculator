@@ -2,10 +2,12 @@
 .limits .limit-grid:empty{display:none}
 .limit-card{padding:17px 18px;display:flex;align-items:flex-start;flex-direction:column}
 .limit-card>.small{margin-top:3px}
-.limit-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:10px;margin:17px 0 4px}
-.limit-row span{font-size:.8125rem;color:var(--muted)}
+.limit-row{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);width:100%;gap:10px;margin:17px 0 4px}
+.limit-readout{font-size:.9rem;line-height:1.5;color:#425a70}
+.limit-readout b{color:var(--ink)}
+.limit-row span{font-size:.875rem;color:var(--muted)}
 .limit-row strong{display:block;font-size:clamp(1.18rem,1.6vw,1.52rem);letter-spacing:-.035em;overflow-wrap:anywhere}
-.limit-card .limit-driver{font-size:.81rem;color:var(--muted);margin-bottom:13px;align-self:flex-end;text-align:right}
+.limit-card .limit-driver{font-size:.81rem;color:var(--muted);margin-bottom:13px;align-self:flex-start;text-align:left}
 .limit-card p.small{border-top:1px solid var(--line);padding-top:10px;margin-top:auto;width:100%}
 .limit-card.uniform{background:#f7fcfb;border-color:#b4dbd4}
 .limit-table>.between,.limit-table>p{padding:15px 20px}
