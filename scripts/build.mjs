@@ -1,24 +1,31 @@
 import {mkdir,readFile,rm,writeFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {Script} from 'node:vm'
+import {posix} from 'node:path'
 
 // Package the small, named-import-only module graph for a self-contained HTML
 // document. Fail closed on unsupported module syntax. No runtime code compiler.
 const read=path=>readFile(path,'utf8')
 const modules=new Map()
+const visiting=new Set()
+const moduleKey=name=>'modules['+JSON.stringify(name)+']'
 async function include(name){
   if(modules.has(name))return
+  if(visiting.has(name))throw Error('Circular module reference: '+name)
+  visiting.add(name)
   let source=await read('src/'+name+'.js')
-  for(const m of source.matchAll(/^import \{([^}]+)\} from '\.\/(\w+)\.js'$/gm)){
-    await include(m[2])
-    source=source.replace(m[0],'const {'+m[1]+'} = modules.'+m[2])
+  for(const m of source.matchAll(/^import \{([^}]+)\} from '\.\/([\w-]+(?:\/[\w-]+)*)\.js'$/gm)){
+    const dependency=posix.join(posix.dirname(name),m[2])
+    await include(dependency)
+    source=source.replace(m[0],'const {'+m[1]+'} = '+moduleKey(dependency))
   }
   const names=[...source.matchAll(/^export (?:const|function) (\w+)/gm)].map(m=>m[1])
   source=source.replace(/^export /gm,'')
-  modules.set(name,'modules.'+name+' = (()=>{\n'+source+'\nreturn {'+names.join(',')+'}\n})();')
+  visiting.delete(name)
+  modules.set(name,moduleKey(name)+' = (()=>{\n'+source+'\nreturn {'+names.join(',')+'}\n})();')
 }
 await include('main')
-const bundle='"use strict";\n(()=>{const modules={};\n'+[...modules.values()].join('\n')+'\n})();'
+const bundle='"use strict";\n(()=>{const modules=Object.create(null);\n'+[...modules.values()].join('\n')+'\n})();'
 const template=await read('index.html')
 const icon=Buffer.from(await read('public/favicon.svg')).toString('base64')
 async function assemble(script){

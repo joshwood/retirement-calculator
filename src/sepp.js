@@ -1,12 +1,13 @@
 import {iso,month} from './model.js'
 import {dateLabel,money} from './ui.js'
-// IRS Pub. 590-B, Appendix B, Table I. Age attained in initial calendar year.
-// https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments
-const singleLife=[67,66,65,64.1,63.1,62.1,61.1,60.2,59.2,58.2,57.3,56.3,55.3,54.4,53.4,52.5,51.5,50.5,49.6,48.6,47.7,46.7,45.7,44.8,43.8,42.9,41.9,41,40,39,38.1,37.1,36.2,35.3,34.3,33.4,32.5,31.6,30.6,29.8,28.9,28,27.1]
+import {lifeExpectancy} from './sepp/data/life.js'
+import {amortizationFactor} from './sepp/calculator.js'
+
+// Keep the existing worksheet's 0–5% inputs until the method selector lands.
 export function amortized(age,balance,rate,goal){
-  const years=singleLife[age-18],r=rate/100
-  if(!years||!Number.isFinite(r)||r<0||r>.05||!Number.isFinite(balance)||balance<0||!Number.isFinite(goal)||goal<0)throw Error('Check age, balance and assumed rate.')
-  const factor=r?-Math.expm1(-years*Math.log1p(r))/r:years
+  if(!Number.isInteger(age)||age<18||age>60||!Number.isFinite(rate)||rate<0||rate>5||!Number.isFinite(balance)||balance<0||!Number.isFinite(goal)||goal<0)throw Error('Check age, balance and assumed rate.')
+  const years=lifeExpectancy('single',age)
+  const factor=amortizationFactor(years,rate)
   return {years,payment:balance/factor,principal:goal*factor}
 }
 export function illustration(root,p,x){

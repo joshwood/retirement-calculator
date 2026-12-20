@@ -55,7 +55,7 @@ test('IRS fixed amortization example and reciprocal goal',()=>{
   assert.throws(()=>amortized(53,334000,8,0))
 })
 test('no runtime storage or API clients and export actions are wired',()=>{
-  const js=readdirSync('src').filter(k=>k.endsWith('.js')).map(k=>readFileSync('src/'+k,'utf8')).join('\n')
+  const js=readdirSync('src',{recursive:true}).filter(k=>k.endsWith('.js')).map(k=>readFileSync('src/'+k,'utf8')).join('\n')
   assert.doesNotMatch(js,/\b(localStorage|sessionStorage|indexedDB|XMLHttpRequest|sendBeacon|WebSocket|postMessage|EventSource|serviceWorker|document\.cookie|fetch\s*\(|eval\s*\()/)
   for(const action of ['print','monthly','annual','offline','json','import'])assert.ok(js.includes("case '"+action+"':"))
 })
