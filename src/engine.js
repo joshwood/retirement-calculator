@@ -1,5 +1,6 @@
 import {tax, rmdAge, divisor} from './tax.js'
 import {month, iso} from './model.js'
+import {seriesDates, seriesYear} from './sepp/schedule.js'
 const sum=(arr,fn)=>arr.reduce((n,item,i)=>n+fn(item,i),0)
 const deferred=t=>['work','ira','sepp'].includes(t)
 const total=a=>a.principal+a.held
@@ -8,19 +9,19 @@ const yearOf=m=>Math.floor(m/12)
 // A value equal to a guardrail must hold, even after decimal inflation math.
 const rateEpsilon=1e-10
 const flowKeys='salary contributions growth pension ss other interest dividends ordinaryYield qualifiedYield returnedBasis excessROC paidInterest paidDividends withdrawals rmd sepp bufferDraw saved base health extras spending taxes gap seppGap rmdGap'.split(' ')
-const accountKeys='draw rmd sepp interest dividends ordinaryYield qualifiedYield returnedBasis excessROC contribution growth'.split(' ')
+const accountKeys='draw rmd sepp seppDue seppGap interest dividends ordinaryYield qualifiedYield returnedBasis excessROC contribution growth'.split(' ')
 const zeros=keys=>Object.fromEntries(keys.map(k=>[k,0]))
 const blankFlow=zeros(flowKeys), blankAccount=zeros(accountKeys)
 const stream=s=>({...s,from:month(s.start),to:s.end?month(s.end):Infinity})
 const payment=(s,m)=>m<s.from||m>s.to?0:s.amount*(1+s.cola/100)**Math.floor((m-s.from)/12)
 const orders={standard:['cash','brokerage','ira','roth'],deferred:['ira','cash','brokerage','roth'],roth:['roth','cash','brokerage','ira'],magi:['cash','brokerage','roth','ira']}
-function accessible(a,m,birth,retire,release){
+function accessible(a,m,birth,retire){
   const normal=m>=birth+714
   switch(a.type){
     case 'cash':return Math.max(0,total(a)-a.floor)
     case 'brokerage':return total(a)
     case 'work':return m>=retire&&(normal||(a.rule55&&yearOf(retire)>=yearOf(birth)+55))?total(a):0
-    case 'sepp':return m>=release?total(a):0
+    case 'sepp':return m>=a.dates.unlock?total(a):0
     case 'roth':return normal&&yearOf(m)>=a.firstYear+5?total(a):Math.min(total(a),a.basis)
     default:return normal?total(a):0
   }
@@ -34,6 +35,12 @@ function annualize(rows,ytd){
     accounts:last.accounts.map((a,i)=>{
       const detail={...a,opening:rows[0].accounts[i].opening,openingAccess:rows[0].accounts[i].openingAccess}
       for(const k of accountKeys)detail[k]=sum(rows,m=>m.accounts[i][k])
+      // Keep the quote in a partial release year even if December is unlocked.
+      if('seppMethod' in a){
+        const active=rows.find(m=>m.accounts[i].seppMethod)?.accounts[i]
+        if(active)for(const k of ['seppMethod','seppAnnual','seppFactor','seppValuation'])detail[k]=active[k]
+        detail.seppDepleted=rows.some(m=>m.accounts[i].seppDepleted)
+      }
       return detail
     }),tax:ytd.tax,wageTax:ytd.wageTax,ordinary:ytd.ordinary,gains:ytd.gains}
   for(const k of flowKeys)r[k]=sum(rows,m=>m[k])
@@ -44,9 +51,9 @@ function annualize(rows,ytd){
 // search can stop at the first missed payment without keeping monthly history.
 export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=0,sequence=[],feasibility=false,goal=0}={}){
   const start=month(p.start), birth=month(p.birth), retire=month(p.retire), end=birth+p.endAge*12
-  const release=Math.max(retire+60,birth+714),rmdStart=rmdAge(yearOf(birth))
+  const rmdStart=rmdAge(yearOf(birth))
   const laterStart=p.split?Math.max(retire,birth+p.transition):Infinity
-  let assets=p.accounts.map(a=>({...a,principal:a.balance,held:0}))
+  let assets=p.accounts.map(a=>({...a,principal:a.balance,held:0,dates:a.type==='sepp'?seriesDates(p,a):null}))
   const incomes=p.incomes.map(stream), expenses=p.expenses.map(stream)
   const orderFor=strategy=>{
     const rank=a=>orders[strategy]?.indexOf(deferred(a.type)?'ira':a.type)??0
@@ -94,16 +101,19 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       const attained=year-yearOf(birth)
       ytd={year,age:attained+Number(p.jan1&&attained===64),spouseAge:attained+Number(p.spouseJan1&&attained===64),filing:p.filing,state:p.state,inflation,ordinary:wages,investmentOrdinary:0,gains:0,ss:0}
       prevTax=ytd.wageTax=tax(ytd).total
+      // Rebuild from this path's opening balances on every pass, including
+      // MAGI retries. RMD-method series change with prior-year market results.
+      for(const a of assets)if(a.dates)a.schedule=seriesYear(p,a,year,total(a))
       // Reserve annual headroom for known later taxable payments and gross SS.
       scheduled=0
       for(let j=m;j<Math.min(end,year*12+12);j++){
         scheduled+=sum(incomes,s=>payment(s,j)*(s.type==='ss'?1:s.taxable/100))
-        if(j>=retire&&j<release)scheduled+=sum(assets,a=>a.type==='sepp'?a.sepp/12:0)
+        scheduled+=sum(assets,a=>a.schedule?.due[j%12]??0)
       }
     }
     const stage=!retired?'working':!p.split?'single':m<laterStart?'early':'later'
     const r={year,age,date:feasibility?null:iso(m),count:1,retired,stage,opening:value(),guard:null,...blankFlow,
-      accounts:assets.map(a=>({opening:total(a),openingAccess:feasibility?0:accessible(a,m,birth,retire,release),...blankAccount})),
+      accounts:assets.map(a=>({opening:total(a),openingAccess:feasibility?0:accessible(a,m,birth,retire),...blankAccount})),
       expenses:expenses.map(s=>retired?payment(s,m):0),
       incomes:incomes.map(s=>payment(s,m))}
     r.salary=retired?0:p.salary/12
@@ -167,12 +177,18 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
         r.rmd+=d.rmd
         r.rmdGap+=due-d.rmd
       }
-      if(a.type==='sepp'&&retired&&m<release){
-        const due=a.sepp/12
-        scheduled-=due
-        d.sepp=draw(i,due)
+      if(a.dates){
+        const active=m>=a.dates.start&&m<a.dates.release
+        d.seppMethod=active?a.schedule.method:null
+        d.seppAnnual=active?a.schedule.annual:0
+        d.seppFactor=active?a.schedule.factor:null
+        d.seppValuation=active?a.schedule.valuation:null
+        d.seppDue=a.schedule.due[m%12]
+        scheduled-=d.seppDue
+        d.sepp=draw(i,d.seppDue)
+        d.seppGap=d.seppDue-d.sepp
         r.sepp+=d.sepp
-        r.seppGap+=due-d.sepp
+        r.seppGap+=d.seppGap
       }
       if(a.type==='cash'){
         d.interest=a.principal*a.yield/1200
@@ -231,7 +247,7 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       if(left<1e-6)break
       const a=assets[i]
       for(let k=0;left>1e-6;k++){
-        const available=accessible(a,m,birth,retire,release)
+        const available=accessible(a,m,birth,retire)
         const taxableShare=deferred(a.type)?1:a.type==='brokerage'&&total(a)>0?Math.max(0,1-a.basis/total(a)):0
         const cap=capped&&taxableShare>0?Math.max(0,p.magi-ytd.tax.magi-projectedIncome)/taxableShare:Infinity
         const maximum=Math.min(available,cap)
@@ -279,7 +295,10 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
       if(feasibility)return
       if(a.type==='brokerage')d.endingBasis=a.basis
       d.balance=total(a)
-      d.accessible=accessible(a,m,birth,retire,release)
+      d.accessible=accessible(a,m,birth,retire)
+      // A depleted RMD-method account can reprice to zero next January
+      // without any later unpaid installment. Surface depletion separately.
+      if(a.dates)d.seppDepleted=Boolean(a.series&&d.seppMethod&&d.balance<.005)
     })
     if(feasibility&&!openingYear)continue
     if(!feasibility){
@@ -315,7 +334,8 @@ export function project(p,{shock=0,returnShift=0,inflationShift=0,spendingShift=
   }
   if(feasibility)return value()>=goal
   const first=months.slice(retire-start,retire-start+12)
-  return {months,years,atRetirement,ending:value(),firstSeppShortfall:months.find(r=>r.seppGap>.005)||null,firstGap:months.find(r=>r.gap>.005)||null,
+  return {months,years,atRetirement,ending:value(),firstSeppShortfall:months.find(r=>r.seppGap>.005)||null,
+    firstSeppDepletion:months.find(r=>r.accounts.some(a=>a.seppDepleted))||null,firstGap:months.find(r=>r.gap>.005)||null,
     gap:sum(months,r=>r.gap),taxes:sum(months,r=>r.taxes),
     firstRate:atRetirement>0?Math.max(0,sum(first,r=>r.withdrawals-r.saved+r.paidInterest+r.paidDividends))*100/atRetirement:0,
     cuts:months.filter(r=>r.guard?.change<-.005).length,raises:months.filter(r=>r.guard?.change>.005).length}

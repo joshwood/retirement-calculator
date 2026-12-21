@@ -1,4 +1,4 @@
-// All dates YYYY-MM, end dates inclusive, all rates in percentage points.
+// Plan dates YYYY-MM, end dates inclusive, all rates in percentage points.
 // Age clock assumes birth on day one of the specified birth month.
 // "retire" is the first month of spending and the last month is before endAge birthday.
 // salary is gross annual, used for taxes only before retirement, contributions are external.
@@ -7,7 +7,10 @@
 // cash floor in nominal dollars, interest paid monthly to spending or held separately without earning.
 // brokerage yield paid to spending from retirement, reinvested before; growth is price only.
 // Type 'work' is employer pretax plan separation assumed on retirement.
-// SEPP applies only to dedicated 'sepp' IRA, starts on retirement, fixed annual sepp /12.
+// A dedicated 'sepp' IRA without series pays sepp / 12 starting at retirement.
+// With an optional series, sepp is the initial gross annual quote in dollars.
+// The series sets its own first month, frequency and valuation date (YYYY-MM-DD).
+// Day 0 means unknown. The schedule may recalculate the annual payment.
 // SS, pensions and others = face monthly gross at start date.
 // extra costs in nominal start dollars, annual increases, active in retirement only.
 // Cash surpluses go to separate non-interest buffer before other withdrawals.

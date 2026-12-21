@@ -6,6 +6,7 @@ import {renderEditor} from './editor.js'
 import {renderGuide,renderTaxes,printGuide} from './guide.js'
 import {renderOverview,status} from './overview.js'
 import {renderBridge} from './bridge.js'
+import {renderSepp} from './sepp.js'
 import {renderStress,renderCompare} from './analysis.js'
 import {methods,privacy} from './methods.js'
 import {download,csv,snapshot,parsePlan} from './files.js'
@@ -14,7 +15,8 @@ import {reviewLegacy} from './review.js'
 const el=id=>document.getElementById(id)
 const content=el('content'),dialog=el('dialog'),nav=el('nav')
 const pages={
-  overview:['grid','Overview'],guide:['list','Withdrawal guide'],balances:['chart','Account balances'],bridge:['clock','Early access'],taxes:['receipt','Tax analysis'],
+  overview:['grid','Overview'],guide:['list','Withdrawal guide'],balances:['chart','Account balances'],bridge:['clock','Early access'],
+  sepp:['calculator','72(t) SEPP planner'],taxes:['receipt','Tax analysis'],
   stress:['stress','Stress tests'],compare:['compare','Compare plans'],
   timeline:['calendar','Timeline'],accounts:['wallet','Accounts'],income:['bank','Income'],spending:['pie','Spending'],rules:['sliders','Withdrawal rules'],
   methods:['book','How it works']
@@ -83,7 +85,8 @@ function shell(){
   const report=['guide','overview','taxes','balances'].includes(page)
   heading.innerHTML=`<div class="row"><h1>${page==='overview'?'Plan overview':pages[page][1]}</h1>${report?status(plan,result):''}</div>
     <div class="row">${page==='overview'?btn('new','plus','New plan')+btn('examples','layers','Example plans'):page==='guide'||page==='balances'?btn('monthly','download','Monthly CSV'):page==='taxes'?btn('annual','download','Annual CSV'):''}
-    ${page==='accounts'?'<button class="btn" data-nav="balances">Account balances</button>':''}
+    ${page==='accounts'?'<button class="btn" data-nav="balances">Account balances</button><button class="btn" data-nav="sepp">'+icon('calculator',16)+' SEPP planner</button>':''}
+    ${page==='sepp'?'<button class="btn" id="sepp-reset">'+icon('undo',16)+' Reset inputs</button>':''}
     ${report?btn('print','print','Print plan','btn primary'):editors.includes(page)?'<button class="btn" data-nav="overview">'+icon('chart',16)+' View projection</button>':''}</div>`
 }
 function render(next,year){
@@ -96,6 +99,9 @@ function render(next,year){
   else if(page==='overview')renderOverview(content,plan,result)
   else if(page==='balances')renderBalances(content,plan,result)
   else if(page==='bridge')renderBridge(content,plan,result,apply)
+  else if(page==='sepp')renderSepp(content,plan,result,next=>{
+    if(change(next,'accounts'))toast('SEPP applied to the projection. Use Undo to restore your plan.')
+  },printEstimate,year)
   else if(page==='guide')renderGuide(content,plan,result,year)
   else if(page==='taxes')renderTaxes(content,plan,result)
   else if(page==='compare')renderCompare(content,plan,result,pin)
@@ -202,15 +208,23 @@ document.addEventListener('click',e=>{
     return
   }
   protect(()=>{
-    if(d.nav)return render(d.nav)
+    if(d.nav)return render(d.nav,d.seppIndex===undefined?undefined:Number(d.seppIndex))
     if(d.guide)return render('guide',d.guide.includes('-')?d.guide:+d.guide)
     if(d.example!==undefined){dialog.close();change(examples[+d.example].plan,'overview');return}
     if(d.do)act(d.do)
   })
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open&&nav.classList.contains('open'))act('menu')})
-window.addEventListener('beforeprint',()=>{el('printout').innerHTML=(content.dataset.dirty?'<p><strong>Pending edits excluded. This guide uses the last applied settings.</strong></p>':'')+printGuide(plan,result)})
-window.addEventListener('afterprint',()=>el('printout').replaceChildren())
+let estimateReport=''
+function printEstimate(markup){
+  estimateReport='<div class="guide-print sp-report">'+markup+'</div>'
+  window.print()
+}
+window.addEventListener('beforeprint',()=>{
+  el('printout').innerHTML=estimateReport||((content.dataset.dirty?'<p><strong>Pending edits excluded. This guide uses the last applied settings.</strong></p>':'')+printGuide(plan,result))
+  estimateReport=''
+})
+window.addEventListener('afterprint',()=>{estimateReport='';el('printout').replaceChildren()})
 window.addEventListener('beforeunload',e=>{if(dirty||content.dataset.dirty){e.preventDefault();e.returnValue=true}})
 window.addEventListener('pagehide',e=>{if(e.persisted){dialog.close();reset()}})
 window.addEventListener('pageshow',e=>{if(e.persisted){dialog.close();reset()}})

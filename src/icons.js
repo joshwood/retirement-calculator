@@ -18,6 +18,7 @@ const icons={
  download:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
  pie:'M11 3a9 9 0 1 0 10 10H11zM14 2v8h8a9 9 0 0 0-8-8',
  clock:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 6v6l4 2',
+ calculator:'M6 2h12q2 0 2 2v16q0 2-2 2H6q-2 0-2-2V4q0-2 2-2M8 6h8v2H8zM8 12h.1M12 12h.1M16 12h.1M8 15h.1M12 15h.1M16 15v3M8 18h.1M12 18h.1',
  coins:'M15 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0M9 5v6m-1-1h2M17 10a6 6 0 1 1-7 7',
  alert:'M12 3L2 21h20zM12 10v4m0 3v.3',compare:'M3 5h7v14H3zM14 5h7v14h-7z',
  file:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4',

@@ -46,6 +46,11 @@
 .guide .g-sub{color:var(--muted);padding:1px 0 4px 12px;font-size:.8125rem}
 .guide .g-empty{font-size:.875rem;color:var(--muted);padding:6px 0}
 .guide .g-foot{border-top:1px solid var(--line);padding:11px 19px;font-size:.8125rem;line-height:1.45}
+.guide .g-series{border-top:1px solid var(--line);overflow-wrap:anywhere}
+.guide .g-series h3{margin:13px 19px 4px}
+.guide .g-series p{margin:0 19px 13px;line-height:1.55}
+.guide .g-series p b:not(.bad){color:var(--ink)}
+.guide .g-series .g-table{max-height:23rem}
 .guide .g-table{max-width:100%;overflow:auto;max-height:36rem}
 .guide .g-table table{width:100%;font-size:.875rem;white-space:nowrap}
 .guide .g-table th,.guide .g-table td{padding:10px 12px}
@@ -88,6 +93,9 @@
   .guide-print h1{font-size:19pt;margin:0 0 6pt;line-height:1.1}
   .guide-print h2{font-size:13pt;break-after:avoid;margin:13pt 0 4pt;line-height:1.2}
   .guide-print h2.g-page{break-before:page;margin-top:0}
+  .guide-print h3{font-size:11pt;break-after:avoid;margin:11pt 0 3pt}
+  .guide-print h3+p{break-after:avoid}
+  .guide-print td small{display:block;font:inherit}
   .guide-print p{margin:4pt 0 7pt;orphans:2;widows:2}
   .guide-print table{border-collapse:collapse;width:100%;min-width:0;table-layout:auto;white-space:normal;font:8pt/1.28 Arial,sans-serif}
   .guide-print thead{display:table-header-group;position:static;break-after:avoid}

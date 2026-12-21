@@ -1,5 +1,7 @@
 import {account, accountTypes, income, incomeTypes, expense, strategies, modes, month, iso} from './model.js'
 import {esc, money, dateLabel, pct, icon} from './ui.js'
+import {seriesDates} from './sepp/schedule.js'
+import {validateSeries} from './validate.js'
 
 const groups = {
   accounts:{title:'Accounts', singular:'account', limit:20, symbol:'wallet'},
@@ -16,6 +18,8 @@ const explain = text => `<div class="edit-help">${text}</div>`
 const notice = text => `<div class="warn small">${text}</div>`
 const card = (title,content) => `<section class="panel pad edit-block"><h2>${title}</h2>${content}</section>`
 const number = (n,min=0,max=1e9) => Number.isFinite(n) && n>=min && n<=max
+const seppMethods={amortization:'Fixed amortization',annuitization:'Fixed annuitization',rmd:'RMD method'}
+const exactDollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 
 function ageHelper(caption) {
   return `<details class="edit-age">
@@ -85,8 +89,24 @@ function milestones(p) {
     (p.split?explain('Later spending target from '+dateLabel(iso(born+p.transition))+' · '+(born+p.transition<=retire?'Only the later target is active.':born+p.transition>=until?'Only the early target is active.':'Both spending targets are active.')):'')+
     (p.accounts.some(a=>a.type==='work' && a.rule55) && year(p.retire)<year(p.birth)+55
       ?notice('The selected employer plan cannot use the Rule of 55 at this separation date.'):'')+
-    (p.accounts.some(a=>a.type==='sepp') && retire-born>=714
-      ?notice('This plan includes an early SEPP. Remove or change that account before moving retirement to age 59½ or later.'):'')
+    (p.accounts.some(a=>a.type==='sepp'&&!a.series)
+      ?retire-born>=714
+        ?notice('Manual SEPP payments must start before age 59½. Review the account before moving retirement later.')
+        :explain('Manual SEPP payments start at retirement. Recheck the payment if you change the date.')
+      :'')+
+    seriesTiming(p)
+}
+
+function seriesTiming(p) {
+  const calculated=p.accounts.filter(a=>a.series)
+  if(!calculated.length)return ''
+  const dates=calculated.map(a=>esc(a.name)+' · '+dateLabel(a.series.firstPaymentMonth))
+  let hint=explain('Calculated SEPPs keep their own start dates when retirement changes. '+dates.join(' / ')+'. Recheck valuations if you move the projection start.')
+  for(const a of calculated){
+    try{validateSeries(a,a.name,p)}
+    catch(error){hint+=notice(esc(error.message)+' Review or remove the SEPP settings in Accounts before changing these dates.')}
+  }
+  return hint
 }
 
 function birthdayFields(p) {
@@ -102,7 +122,7 @@ function timeline(p) {
     f.name('Plan name'),
     f.when('birth','Birth month','Use the account owner’s month and year.'),
     f.when('start','Projection begins','Balances are measured at this point.','2026-01','2100-12'),
-    f.when('retire','Retirement begins','First month of spending and withdrawals.'),
+    f.when('retire','Retirement begins','First month of spending and discretionary withdrawals.'),
     f.num('endAge','End age',19,120,'yr','Ends just before this birthday.',1),
     f.usd('salary','Gross annual salary','Tax context only. Stops at retirement.')
   )+'<div class="row edit-shortcuts"><button type="button" class="btn" data-edit-action="now">Retire at projection start</button>'+ageHelper('Set retirement by age')+'</div>'+
@@ -122,8 +142,47 @@ function yieldHint(a) {
   return `<div class="edit-callout"><b>${pct(qualified)} qualified dividends</b> · ${pct(a.ordinaryPct)} ordinary income · ${pct(a.rocPct)} return of capital</div>`
 }
 
+function plannerLink(a,i) {
+  const action=a.series?'Review SEPP':'Calculate SEPP'
+  return `<div class="row"><button type="button" class="btn" data-nav="sepp" data-sepp-index="${i}"
+    aria-label="${action} for ${esc(a.name)}">${icon('calculator',16)} ${action}</button>
+    <span class="edit-hint">Apply or discard account edits before opening the planner.${a.type==='sepp'&&!a.sepp?' To calculate a payment first, save this account as a traditional IRA.':''}</span></div>`
+}
+
+function calculatedAccount(a,i,p,f) {
+  const s=a.series, dates=seriesDates(p,a)
+  const table={single:'Single life',joint:'Joint and last survivor',uniform:'Uniform lifetime'}[s.table]
+  const first=s.firstDay?s.firstPaymentMonth+'-'+String(s.firstDay).padStart(2,'0'):dateLabel(s.firstPaymentMonth)
+  const release=dates.releaseDate.length===7?dateLabel(dates.releaseDate):dates.releaseDate
+  const rate=s.rate===null?'':' · '+Number(s.rate.toFixed(6))+'%'+(s.allowAssumption?' (hypothetical)':s.suppliedRates.length?' (manual rate data)':'')
+  return grid(f.name('Account label'),
+    f.rate('growth','Annual price growth',-50,30,'Exclude the yield entered separately.'),
+    f.rate('yield','Annual yield',0,30,'Enter 0 if growth already includes yield.'))+
+    `<div class="edit-series">
+      <div class="between"><h3>${seppMethods[s.method]}</h3><span class="small">${table}${rate} · ${esc(s.frequency)} payments</span></div>
+      <div class="edit-stats">
+        <div><span>Starting balance</span><strong>${exactDollars.format(a.balance)}</strong><span>${dateLabel(p.start)}</span></div>
+        <div><span>SEPP valuation</span><strong>${exactDollars.format(s.valuation)}</strong><span>${esc(s.valuationDate)}</span></div>
+        <div><span>Initial annual estimate</span><strong>${exactDollars.format(a.sepp)}</strong><span>${s.firstYear==='full'?'Full':'Prorated'} first year</span></div>
+        <div><span>First payment</span><strong>${esc(first)}</strong><span>Est. release ${esc(release)}</span></div>
+      </div>
+      ${s.method==='rmd'?explain('Payments recalculate each year using projected January balances when available.'):
+        s.switchYear?explain('Switches to the RMD method in '+s.switchYear+' and recalculates payments annually.') : ''}
+      ${explain('Changing growth or yield updates projections and leaves the saved valuation fixed. Use the planner to adjust this SEPP.')}
+      ${plannerLink(a,i)}
+    </div>
+    <details class="edit-remove-series">
+      <summary>Remove SEPP settings</summary>
+      <div class="edit-series">
+        ${notice('This clears the payment and schedule from the projection and keeps the IRA balance. Changing a real SEPP can trigger additional tax and interest. Check with a tax professional first.')}
+        <div><button type="button" class="btn" data-edit-action="unlink">Convert to traditional IRA</button></div>
+      </div>
+    </details>`
+}
+
 function accountFields(a,i,p) {
   const f=fields(a,`accounts.${i}.`)
+  if(a.series)return calculatedAccount(a,i,p,f)
   let body=grid(f.name('Account label'),f.select('type','Account type',accountTypes),f.usd('balance','Starting balance'))
   if (a.type==='cash') return body+grid(
     f.rate('yield','Simple annual interest',0,30,'APR applied monthly to remaining principal.'),
@@ -150,8 +209,8 @@ function accountFields(a,i,p) {
   if (a.type==='work') return body+f.check('rule55','I have verified this employer plan permits Rule of 55 withdrawals.')+
     explain('The model assumes separation at retirement and blocks discretionary draws from this plan until then. Early access requires separation in or after the calendar year you turn 55. The exception does not follow money rolled into an IRA.')+
     (year(p.retire)<year(p.birth)+55?notice('Separation is too early for the Rule of 55. This plan will keep early withdrawals locked.'):'')
-  if (a.type==='sepp') return body+notice('Use a dedicated traditional IRA with a professionally verified payment. Payments start at retirement, before age 59½. No contributions or extra draws until both five years and age 59½ pass. Changing the schedule can trigger retroactive taxes and interest. This is a monthly estimate, not a compliance schedule.')
-  return body+explain('Traditional IRA withdrawals count as ordinary income. Discretionary access begins at age 59½. Required minimum distributions follow the account owner’s age.')
+  if (a.type==='sepp') return body+notice('Manual payments start at retirement, before age 59½. Use a dedicated traditional IRA with a professionally verified amount. No contributions or extra draws until both five years and age 59½ pass. Changing the schedule can trigger retroactive taxes and interest.')+plannerLink(a,i)
+  return body+explain('Traditional IRA withdrawals count as ordinary income. Discretionary access begins at age 59½. Required minimum distributions follow the account owner’s age.')+plannerLink(a,i)
 }
 function cashExample(a) {
   if (!number(a.balance) || !number(a.yield,0,30)) return ''
@@ -258,7 +317,11 @@ function accessInfo(a,p) {
   if (a.type==='cash') return a.floor?money(a.floor)+' protected':'Immediate'
   if (a.type==='brokerage') return 'Immediate'
   if (a.type==='roth') return `Basis first · full from ${dateLabel(iso(Math.max(normal,(a.firstYear+5)*12)))}`
-  if (a.type==='sepp') return `${money(a.sepp/12)}/mo · released ${dateLabel(iso(Math.max(retirement+60,normal)))}`
+  if (a.type==='sepp') {
+    const {unlock}=seriesDates(p,a)
+    const payment=a.series?seppMethods[a.series.method]:money(a.sepp/12)+'/mo'
+    return `${payment} · other draws from ${dateLabel(iso(unlock))}`
+  }
   if (a.type==='work') {
     if (a.rule55 && year(p.retire)>=year(p.birth)+55 && retirement<normal) return 'Rule of 55 · '+dateLabel(p.retire)
     return dateLabel(iso(Math.max(retirement,normal)))
@@ -294,7 +357,7 @@ const listHelp={
 }
 function summary(a,group) {
   const title=esc(a.name || 'Untitled')
-  const detail=group==='accounts'?accountTypes[a.type]:
+  const detail=group==='accounts'?accountTypes[a.type]+(a.type==='sepp'?' · '+(a.series?seppMethods[a.series.method]:'Manual'):''):
     [incomeTypes[a.type],validMonth(a.start)?dateLabel(a.start):'Pick date',a.end===a.start?'One time':(validMonth(a.end)?dateLabel(a.end):'Ongoing')].filter(Boolean).join(' · ')
   const amount=group==='accounts'?money(a.balance):money(a.amount)+(a.end===a.start?'':'/mo')
   return `<span class="edit-caption"><b>${title}</b><span>${detail}</span></span><strong>${amount}</strong>`
@@ -310,7 +373,7 @@ function item(a,i,p,group) {
       </button>
       <div class="edit-actions">
         ${group==='accounts'?action('up','up','Move up',!i)+action('down','down','Move down',i===p[group].length-1):''}
-        ${a.type==='roth'?'':action('copy','copy','Duplicate',p[group].length>=limit)}
+        ${a.type==='roth'||a.series?'':action('copy','copy','Duplicate',p[group].length>=limit)}
         ${action('remove','trash','Remove')}
       </div>
     </div>
@@ -380,6 +443,8 @@ export function renderEditor(root,page,plan,apply) {
     if(status.textContent!==title)status.textContent=title
     form.querySelector('[data-edit-action="discard"]').disabled=!dirty
     form.querySelector('[type="submit"]').disabled=!dirty
+    // A draft reorder or insertion can point at a different applied account.
+    form.querySelectorAll('[data-sepp-index]').forEach(button=>{button.disabled=dirty})
   }
   function draw() {
     form.innerHTML=render[page](p,age)+
@@ -550,6 +615,14 @@ export function renderEditor(root,page,plan,apply) {
     }
     if(action==='toggle'){
       expand(row,!opened.has(rec))
+      return
+    }
+    if(action==='unlink'&&rec.series){
+      delete rec.series
+      rec.sepp=0
+      rec.type='ira'
+      if(rec.name===accountTypes.sepp)rec.name=uniqueName(list,accountTypes.ira,rec)
+      redrawField('accounts.'+i+'.type')
       return
     }
     if(action==='add'||action==='copy'){

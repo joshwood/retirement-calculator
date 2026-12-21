@@ -4,8 +4,12 @@ import {graph,colors,legend} from './chart.js'
 import {risk,metric} from './overview.js'
 import {modes,strategies} from './model.js'
 import {scenarios,budgetText} from './budgets.js'
+import {seppTerms} from './guide.js'
 const gap=x=>risk(x)?'<b class="bad">'+dateLabel(risk(x).date)+'</b>':'<span class="good">None</span>'
-const sepp=x=>x.firstSeppShortfall?'<b class="bad">'+dateLabel(x.firstSeppShortfall.date)+'</b>':'None'
+const alertDate=m=>m?'<b class="bad">'+dateLabel(m.date)+'</b>':'None'
+const paid=x=>x.years.reduce((n,y)=>n+y.sepp,0)
+const due=x=>paid(x)+x.years.reduce((n,y)=>n+y.seppGap,0)
+const accountTerms=p=>p.accounts.filter(a=>a.type==='sepp').map(a=>'<b>'+esc(a.name)+'</b> · '+seppTerms(p,a)).join('<br>')||'—'
 const floor=x=>Math.min(...x.months.filter(m=>m.retired).map(m=>m.balance))
 const panel=(title,body)=>`<section class="panel pad stack"><h2>${title}</h2>${body}</section>`
 const comparison=(root,a,b,label)=>{
@@ -33,13 +37,16 @@ export function solveSpending(p,options,goal){
 }
 export function renderStress(root,p,x,apply){
   const hasSEPP=p.accounts.some(a=>a.type==='sepp')
+  const calculated=p.accounts.some(a=>a.series)
+  const seppColumns=hasSEPP?'<th>SEPP paid</th><th>SEPP shortfall</th>'+(calculated?'<th>SEPP depletion</th>':''):''
+  const seppCells=r=>hasSEPP?'<td>'+money(paid(r))+'</td><td>'+alertDate(r.firstSeppShortfall)+'</td>'+(calculated?'<td>'+alertDate(r.firstSeppDepletion)+'</td>':''):''
   const editable=[['shock','Loss at retirement (%)',-25,-100,0],['returnShift','Growth change (pts)',-1,-15,15],['inflationShift','Inflation change (pts)',1,-p.inflation,10]]
   root.innerHTML=`<div class="stack">
     <section class="panel pad stack"><div class="between"><h2>Portfolio under stress</h2><select class="mini" aria-label="Stress scenario" id="shock">${scenarios.map(([s],i)=>`<option value="${i}">${s}</option>`).join('')}<option value="custom">Custom stress</option></select></div>
     <form class="inlinefields" id="custom" hidden autocomplete="off">${editable.map(([id,label,val,min,max])=>`<label>${label}<input name="${id}" type="number" min="${min}" max="${max}" step="any" value="${val}" required></label>`).join('')}<button class="btn primary">Run test</button></form>
     <p id="stressnote" class="muted small"></p>
     <div class="plot" style="height:260px"></div><div class="legend"></div></section>
-    ${panel('Test results',`<div class="scroll"><table><thead><tr><th>Scenario</th><th>First gap</th><th>Total gap</th>${hasSEPP?'<th>SEPP shortfall</th>':''}<th>Lowest balance</th><th>Spending cuts</th><th>End balance</th></tr></thead><tbody></tbody></table></div><p class="small muted">Select a scenario to plot it. ${hasSEPP?'Gaps count uncovered spending and taxes. SEPP shortfall shows the first month a dedicated IRA cannot pay the full scheduled distribution.':''} Lowest balance uses retirement month ends. Cuts count guardrail reductions. These are deterministic tests with no probability assigned.</p>`)}
+    ${panel('Test results',`<div class="scroll"><table><thead><tr><th>Scenario</th><th>First gap</th><th>Total gap</th>${seppColumns}<th>Lowest balance</th><th>Spending cuts</th><th>End balance</th></tr></thead><tbody></tbody></table></div><p class="small muted">Select a scenario to plot it. ${hasSEPP?'Gaps count uncovered spending and taxes. SEPP paid includes the entire projection. Shortfall marks the first month a dedicated IRA misses a scheduled amount.':''} ${calculated?'Depletion marks the first calculated series to run out of funds. The RMD method recalculates from each scenario’s projected balances.':''} Lowest balance uses retirement month ends. Cuts count guardrail reductions. These are deterministic tests with no probability assigned.</p>`)}
     ${panel('Test one level budget',`<p class="small muted">Estimate the highest inflation-adjusted monthly base that funds every month and preserves a chosen ending balance. Healthcare, scheduled expenses and taxes are separate. This test uses a single fixed budget across all retirement months. ${hasSEPP?'Other accounts may replace lost SEPP income. Check the schedule separately.':''}</p>
     <form id="solve" class="inlinefields" autocomplete="off"><label>Return path<select name="path"><option value="base">Current plan</option><option value="stress">Selected stress</option></select></label><label>Minimum ending balance ($)<input name="goal" type="number" min="0" max="1000000000" value="0" required></label><button class="btn primary">Calculate limit</button></form><div id="limit" role="status"></div>`)}
     </div>`
@@ -55,7 +62,7 @@ export function renderStress(root,p,x,apply){
     root.querySelector('#stressnote').textContent=note
     if(id==='custom')runs[scenarios.length]=[name,project(p,o)]
     comparison(root,x,runs[id==='custom'?scenarios.length:id][1],name)
-    root.querySelector('tbody').innerHTML=[['Current plan',x],...runs].map(([s,r],i)=>`<tr style="${s===name?'background:#eaf8f5':''}"><td>${i?`<button class="textbtn" data-case="${i>scenarios.length?'custom':i-1}">${s}</button>`:s}</td><td>${gap(r)}</td><td>${money(r.gap)}</td>${hasSEPP?'<td>'+sepp(r)+'</td>':''}<td>${money(floor(r))}</td><td>${r.cuts}</td><td>${money(r.ending)}</td></tr>`).join('')
+    root.querySelector('tbody').innerHTML=[['Current plan',x],...runs].map(([s,r],i)=>`<tr style="${s===name?'background:#eaf8f5':''}"><td>${i?`<button class="textbtn" data-case="${i>scenarios.length?'custom':i-1}">${s}</button>`:s}</td><td>${gap(r)}</td><td>${money(r.gap)}</td>${seppCells(r)}<td>${money(floor(r))}</td><td>${r.cuts}</td><td>${money(r.ending)}</td></tr>`).join('')
     root.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>{select.value=b.dataset.case;select.onchange()})
     limit.innerHTML=''
   }
@@ -87,7 +94,12 @@ export function renderCompare(root,p,x,pin){
     ['At retirement',money(x.atRetirement),money(y.atRetirement)],['First month spending',...([x,y].map(r=>money(r.months.find(m=>m.retired).spending)))],
     ['Initial draw rate',x.atRetirement?pct(x.firstRate):'—',y.atRetirement?pct(y.firstRate):'—'],['First gap',gap(x),gap(y)],
     ['Total gap',money(x.gap),money(y.gap)],
-    ...([p,ref].some(q=>q.accounts.some(a=>a.type==='sepp'))?[['First SEPP shortfall',sepp(x),sepp(y)]]:[]),['Guardrail cuts / raises',...[x,y].map(r=>r.cuts+' / '+r.raises)],
+    ...([p,ref].some(q=>q.accounts.some(a=>a.type==='sepp'))?[
+      ['SEPP accounts',accountTerms(p),accountTerms(ref)],
+      ['SEPP due / paid',...[x,y].map(r=>money(due(r))+' / '+money(paid(r)))],
+      ['First SEPP shortfall',...[x,y].map(r=>alertDate(r.firstSeppShortfall))],
+      ...([p,ref].some(q=>q.accounts.some(a=>a.series))?[['First calculated SEPP depletion',...[x,y].map(r=>alertDate(r.firstSeppDepletion))]]:[])
+    ]:[]),['Guardrail cuts / raises',...[x,y].map(r=>r.cuts+' / '+r.raises)],
     ['Total planned spending',...[x,y].map(r=>money(r.years.reduce((n,m)=>n+m.spending,0)))],
     ['Plan taxes',money(x.taxes),money(y.taxes)],['Lowest retirement balance',money(floor(x)),money(floor(y))],
     ['Ending balance',money(x.ending),money(y.ending)]]

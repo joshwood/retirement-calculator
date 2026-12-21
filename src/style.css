@@ -171,7 +171,6 @@ dialog.wide{width:min(900px,95vw)}
 @media(min-width:1091px) and (max-height:850px){#nav{padding-top:4px}.navtitle{padding-top:12px;padding-bottom:6px}.navbtn{min-height:36px;padding-block:7px}.navbottom{padding-top:12px}}
 @media print{#app,#toast,dialog{display:none!important}#printout{display:block!important}body,:root{background:white}thead th{position:static}@page{margin:13mm}}
 dialog .menuitem{text-decoration:none;font-weight:400;color:inherit}
-.illustration:empty{display:none}
 .planname small{color:#b9d6df;font-size:.75rem;padding-left:8px;border-left:1px solid #ffffff38}
 @media(max-width:880px){.planname small{display:none}}
 @media(max-width:520px){#heading .btn{padding:6px 7px}#heading>.row{gap:6px}#heading .btn svg{display:none}}
