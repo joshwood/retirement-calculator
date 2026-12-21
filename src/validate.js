@@ -1,6 +1,8 @@
 // Validation is shared by the editor and file import. Check the whole schema
 // before the plan is merged, projected or rendered. Never coerce file values.
 import { plan, account, expense, income, accountTypes, incomeTypes, modes, strategies, month } from './model.js'
+import {estimateSepp} from './sepp/calculator.js'
+import {seriesDates} from './sepp/schedule.js'
 
 function requireValue(ok, message) {
   if (!ok) throw new Error(message)
@@ -44,8 +46,83 @@ function uniqueNames(items, group) {
   requireValue(names.size === items.length, `Use a different name for each ${group} so the guide can distinguish them.`)
 }
 
+// A calculated series is an explicit choice. Never infer one from a manual
+// annual payment, and never silently discard an unknown setting on import.
+const calculatedAccount = {...account, series:null}
+const seriesFields = {
+  method:1, table:1, birthMonth:1, beneficiaryBirthMonth:1, firstPaymentMonth:1,
+  rate:1, suppliedRates:1, allowAssumption:1, valuation:1, frequency:1,
+  switchYear:1, firstYear:1, birthDay:1, firstDay:1, valuationDate:1
+}
+
+export function seriesQuote(s) {
+  const {method, table, birthMonth, firstPaymentMonth, valuation, rate, suppliedRates, allowAssumption} = s
+  const inputs = {method, table, birthMonth, firstPaymentMonth, solveFor:'payment', balance:valuation}
+  if (table === 'joint') inputs.beneficiaryBirthMonth = s.beneficiaryBirthMonth
+  if (method !== 'rmd') Object.assign(inputs, {rate, suppliedRates, allowAssumption})
+  return estimateSepp(inputs)
+}
+
+function daysInMonth(value) {
+  return new Date(Date.UTC(+value.slice(0, 4), +value.slice(5, 7), 0)).getUTCDate()
+}
+
+export function validateSeries(a, subject, p) {
+  const s = a.series
+  record(s, seriesFields, `The SEPP schedule for ${subject}`)
+  choice(s.method, {rmd:1, amortization:1, annuitization:1}, 'SEPP method')
+  choice(s.table, {single:1, uniform:1, joint:1}, 'SEPP table')
+  choice(s.frequency, {monthly:1, quarterly:1, annual:1}, 'SEPP frequency')
+  choice(s.firstYear, {full:1, prorated:1}, 'first-year payment option')
+  requireValue(s.birthMonth === p.birth, `Recalculate ${subject} using the birth month on Timeline.`)
+  date(s.firstPaymentMonth, 'first SEPP payment month')
+  const end = month(p.birth) + p.endAge * 12
+  requireValue(s.firstPaymentMonth >= p.start && month(s.firstPaymentMonth) < end,
+    `Choose a first payment for ${subject} within the projection.`)
+  range(s.birthDay, 'Day of birth', 0, daysInMonth(s.birthMonth), true)
+  range(s.firstDay, 'Day of first payment', 0, daysInMonth(s.firstPaymentMonth), true)
+  if (s.birthDay && s.firstDay && month(s.firstPaymentMonth) - month(p.birth) === 216) {
+    requireValue(s.firstDay >= Math.min(s.birthDay, daysInMonth(s.firstPaymentMonth)),
+      'Choose a first SEPP payment on or after the 18th birthday.')
+  }
+  if (s.birthDay && p.birth.endsWith('-01')) {
+    requireValue((s.birthDay === 1) === p.jan1, 'Check the January 1 birthday setting on Timeline and the SEPP birth day.')
+  }
+  const year = +s.firstPaymentMonth.slice(0, 4)
+  if (s.table === 'joint') date(s.beneficiaryBirthMonth, 'beneficiary birth month', year - 120, year)
+  else requireValue(s.beneficiaryBirthMonth === '', 'Only a joint table can have a beneficiary.')
+
+  const v = s.valuationDate
+  requireValue(typeof v === 'string' && v.length === 10 && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(v) &&
+    +v.slice(-2) > 0 && +v.slice(-2) <= daysInMonth(v), 'Choose a valid SEPP valuation date (YYYY-MM-DD).')
+  const priorClose = (year - 1) + '-12-31'
+  const firstDate = s.firstPaymentMonth + '-' + String(s.firstDay || 1).padStart(2, '0')
+  requireValue(v >= priorClose && v <= firstDate,
+    `Use a valuation from ${priorClose} through ${firstDate}. Enter the payment day if known.`)
+
+  requireValue(typeof s.allowAssumption === 'boolean', 'Check the SEPP rate assumption setting.')
+  list(s.suppliedRates, 2, 'monthly rate entries')
+  for (const item of s.suppliedRates) record(item, {month:1, rate:1}, 'A monthly rate entry')
+  if (s.method === 'rmd') {
+    requireValue(v === priorClose, `Use the ${priorClose} valuation for the RMD method.`)
+    requireValue(s.rate === null && !s.suppliedRates.length && !s.allowAssumption && s.switchYear === 0,
+      'The RMD method has no rate or later method switch.')
+  } else if (s.switchYear !== 0) {
+    const {release} = seriesDates(p, a)
+    requireValue(Number.isInteger(s.switchYear) && s.switchYear > year && s.switchYear * 12 < Math.min(release, end),
+      'Switch to RMD in a later calendar year before both the SEPP release and the end of the projection.')
+  }
+  // Recheck table eligibility, allowed rates and payment with the same
+  // calculator used for the estimate, including at file-import time.
+  const quote = seriesQuote(s)
+  requireValue(a.sepp === Math.round(quote.payment * 100) / 100,
+    `The annual payment for ${subject} no longer matches its SEPP estimate. Recalculate it before continuing.`)
+}
+
 function validateAccount(a, subject, p) {
-  record(a, account, subject)
+  const calculated = a != null && Object.hasOwn(a, 'series')
+  record(a, calculated ? calculatedAccount : account, subject)
+  requireValue(!calculated || a.type === 'sepp', 'Only a dedicated SEPP IRA can have a calculated schedule.')
   label(a.name, subject)
   choice(a.type, accountTypes, `type for ${subject}`)
   range(a.balance, `${subject} balance`)
@@ -69,7 +146,8 @@ function validateAccount(a, subject, p) {
   if (a.type === 'sepp') {
     requireValue(a.sepp > 0 && a.contribution === 0,
       `Set a positive annual payment and zero contributions for ${subject}, a dedicated SEPP IRA.`)
-    requireValue(month(p.retire) - month(p.birth) < 714,
+    if (calculated) validateSeries(a, subject, p)
+    else requireValue(month(p.retire) - month(p.birth) < 714,
       'This planner starts SEPP payments only before age 59½. Change the SEPP account to a traditional IRA before selecting a later retirement.')
   }
 }
@@ -143,6 +221,8 @@ export function validate(p) {
   list(p.incomes, 20, 'income sources')
   list(p.expenses, 40, 'expenses')
   for (const [i, a] of p.accounts.entries()) validateAccount(a, `account ${i + 1}`, p)
+  const birthDays = new Set(p.accounts.map(a => a.series?.birthDay).filter(Boolean))
+  requireValue(birthDays.size <= 1, 'Use the same owner birthday across calculated SEPP accounts.')
   requireValue(p.accounts.filter(a => a.type === 'roth').length <= 1,
     'Combine all Roth IRAs in one account using their total regular contribution basis and earliest first year.')
   for (const [i, item] of p.incomes.entries()) validateFlow(item, `income source ${i + 1}`, true)

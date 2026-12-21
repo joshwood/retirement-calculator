@@ -99,7 +99,9 @@ function render(next,year){
   else if(page==='overview')renderOverview(content,plan,result)
   else if(page==='balances')renderBalances(content,plan,result)
   else if(page==='bridge')renderBridge(content,plan,result,apply)
-  else if(page==='sepp')renderSepp(content,plan,result)
+  else if(page==='sepp')renderSepp(content,plan,result,next=>{
+    if(change(next,'accounts'))toast('SEPP applied to the projection. Use Undo to restore your plan.')
+  },printEstimate,year)
   else if(page==='guide')renderGuide(content,plan,result,year)
   else if(page==='taxes')renderTaxes(content,plan,result)
   else if(page==='compare')renderCompare(content,plan,result,pin)
@@ -206,15 +208,23 @@ document.addEventListener('click',e=>{
     return
   }
   protect(()=>{
-    if(d.nav)return render(d.nav)
+    if(d.nav)return render(d.nav,d.seppIndex===undefined?undefined:Number(d.seppIndex))
     if(d.guide)return render('guide',d.guide.includes('-')?d.guide:+d.guide)
     if(d.example!==undefined){dialog.close();change(examples[+d.example].plan,'overview');return}
     if(d.do)act(d.do)
   })
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open&&nav.classList.contains('open'))act('menu')})
-window.addEventListener('beforeprint',()=>{el('printout').innerHTML=(content.dataset.dirty?'<p><strong>Pending edits excluded. This guide uses the last applied settings.</strong></p>':'')+printGuide(plan,result)})
-window.addEventListener('afterprint',()=>el('printout').replaceChildren())
+let estimateReport=''
+function printEstimate(markup){
+  estimateReport='<div class="guide-print sp-report">'+markup+'</div>'
+  window.print()
+}
+window.addEventListener('beforeprint',()=>{
+  el('printout').innerHTML=estimateReport||((content.dataset.dirty?'<p><strong>Pending edits excluded. This guide uses the last applied settings.</strong></p>':'')+printGuide(plan,result))
+  estimateReport=''
+})
+window.addEventListener('afterprint',()=>{estimateReport='';el('printout').replaceChildren()})
 window.addEventListener('beforeunload',e=>{if(dirty||content.dataset.dirty){e.preventDefault();e.returnValue=true}})
 window.addEventListener('pagehide',e=>{if(e.persisted){dialog.close();reset()}})
 window.addEventListener('pageshow',e=>{if(e.persisted){dialog.close();reset()}})

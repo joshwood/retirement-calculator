@@ -105,6 +105,16 @@ add(start, 'Catch-up years',
   })
 
 const early = 'Early access'
+add(early, 'SEPP with a one-time RMD switch',
+  'Start quarterly fixed annuitization at 52½. Switch in 2030 and compare payments with staying fixed in the SEPP planner.', {
+    birth:'1974-07', retire:'2027-01', salary:0, spend:4600, health:750,
+    accounts:[{...sepp(350000,22865.88),series:{
+      method:'annuitization',table:'single',birthMonth:'1974-07',beneficiaryBirthMonth:'',
+      firstPaymentMonth:'2027-01',rate:5,suppliedRates:[],allowAssumption:false,valuation:350000,
+      frequency:'quarterly',switchYear:2030,firstYear:'full',birthDay:1,firstDay:10,valuationDate:'2026-12-31'
+    }},cash(80000,3.5,10000),stocks(345000,245000),ira(475000)],
+    incomes:[ss(3000,'2041-07')],
+  })
 add(early, 'SEPP bridge at 52½',
   'Model $36,000 a year from a dedicated IRA for seven years. The payment amount is an input to verify separately.', {
     birth:'1980-07', start:'2033-01', retire:'2033-01', salary:0, spend:4700, health:750,

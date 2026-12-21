@@ -141,3 +141,38 @@
 .sepp-inputs .sp-jump{display:none}
 .sepp-results [data-summary]{scroll-margin-top:72px}
 @media(max-width:860px){.sepp-inputs .sp-jump{display:flex}}
+
+.sepp-inputs,.sp-plan{scroll-margin-top:76px}
+.sp-plan{margin-top:20px;gap:20px;overflow-wrap:anywhere}
+.sp-options,.sp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px}
+.sp-options label{display:grid;gap:6px;font-size:.85rem;font-weight:600;min-width:0}
+.sp-options :is(select,input){width:100%;min-width:0;height:41px;font-weight:400;font-size:.92rem;text-overflow:ellipsis}
+.sp-plan details{border-top:1px solid var(--line);min-width:0}
+.sp-plan summary{font-weight:600;color:var(--teal);padding:12px 0 0;font-size:.9rem}
+.sp-plan summary span{font-weight:400;margin-left:8px}
+.sp-plan details[open] summary,.sp-plan [data-dates] p{margin-block:0 13px}
+.sp-plan [data-dates] p{margin:10px 0 0}
+.sp-stats{border-radius:9px;background:#13394b;padding:19px 22px;color:white;gap:16px}
+.sp-stats span,.sp-stats small{display:block;font-size:.85rem;color:#c2dfdf}
+.sp-stats strong{display:block;margin:4px 0;font-size:clamp(1.15rem,1.8vw,1.55rem);letter-spacing:-.035em}
+.sp-confirm{border-top:1px solid var(--line);padding-top:18px}
+.sp-confirm label{cursor:pointer;font-size:.91rem}
+.sp-confirm input{accent-color:var(--teal);width:18px;height:18px;flex:none}
+.sp-plan .scroll{max-height:380px;min-width:0;border:1px solid var(--line);border-radius:7px}
+.sp-plan table td,.sp-plan table th{padding:10px 12px}
+[data-flow]{min-width:0}
+@media(max-width:680px){
+  .sp-plan{padding:14px}
+  .sp-stats{grid-template-columns:1fr;padding:14px}
+  .sp-stats>div+div{border-top:1px solid #ffffff30;padding-top:10px}
+  .sp-plan .btn,.sepp-results .between .btn{flex:1}
+}
+@media print{
+  .sp-report .stack,.sp-report .scroll{display:block;overflow:visible;max-height:none}
+  .sp-report dl>div{display:flex;justify-content:space-between}
+  .sp-report .sp-stats{padding:8pt 0;background:white;break-inside:avoid}
+  .sp-report .sp-stats *{color:#142736;font-size:9pt}
+  .sp-report :is(.note,.warn){padding:5pt;color:#142736}
+  .sp-report .sp-stats strong{font-size:12pt}
+  .sp-report table :is(td,th){white-space:normal}
+}

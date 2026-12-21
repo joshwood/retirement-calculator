@@ -2,6 +2,8 @@ import {stageLabel,spendingPeriods} from './budgets.js'
 import {accountHistory} from './balances.js'
 import {esc,money,dateLabel,pct,icon} from './ui.js'
 import {iso,month,strategies,accountTypes,incomeTypes,modes} from './model.js'
+import {seriesDates} from './sepp/schedule.js'
+import {rateSource,rateWindow} from './sepp/rules.js'
 
 // Amounts in these views come from the same month and year records as the
 // projection. Keep mandatory payments inside gross distributions everywhere.
@@ -32,6 +34,78 @@ const partial=r=>r.count<12?' · '+r.count+' mo':''
 const first=(rows,test)=>rows.find(test)?.date
 const accountLabel=(p,i)=>esc(p.accounts[i].name)
 const nav=(to,caption)=>`<button type="button" class="btn" data-nav="${to}">${caption}</button>`
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
+const cash=n=>usd.format(n)
+const methods={manual:'Manual fixed amount',amortization:'Fixed amortization',annuitization:'Fixed annuitization',rmd:'RMD method'}
+const tables={single:'Single life',uniform:'Uniform lifetime',joint:'Joint and last survivor'}
+const factor=d=>d.seppFactor===null?'—':Number(d.seppFactor.toFixed(6))
+
+export function seppTerms(p,a){
+  const {start,unlock}=seriesDates(p,a),s=a.series
+  const method=s?methods[s.method]+(s.switchYear?' → RMD in '+s.switchYear:''):money(a.sepp)+'/yr manually entered'
+  return method+'<br>Starts '+dateLabel(iso(start))+' · Other draws from '+dateLabel(iso(unlock))
+}
+function assumptions(p,a){
+  const s=a.series,{start,releaseDate,unlock}=seriesDates(p,a)
+  const from=s?.firstDay?iso(start)+'-'+String(s.firstDay).padStart(2,'0'):dateLabel(iso(start))
+  const timing=`First payment ${from} · Modeled release ${releaseDate} · Other draws from ${dateLabel(iso(unlock))}`
+  if(!s)return 'Manual fixed amount · '+cash(a.sepp)+' per full year · Monthly<br>'+timing
+  const rate=s.rate===null?'':rateSource(s.rate,rateWindow(s.firstPaymentMonth,s.suppliedRates),s.allowAssumption)
+  const source={standard:'',published:' (within published limit)',manual:' (user-supplied limit)',hypothetical:' (hypothetical)'}
+  const beneficiary=s.table==='joint'?' · Beneficiary born '+dateLabel(s.beneficiaryBirthMonth):''
+  return methods[s.method]+(rate?' · '+Number(s.rate.toFixed(6))+'%'+source[rate]:'')+' · '+tables[s.table]+beneficiary+
+    (s.switchYear?' · Switch to RMD in '+s.switchYear:'')+' · '+s.frequency+' · '+s.firstYear+' first year<br>'+
+    timing+'<br>Recorded valuation '+cash(s.valuation)+(s.valuationDate?' on '+esc(s.valuationDate):'')
+}
+
+// Read due, paid and effective method from the projection, including partial
+// years, a one-time method switch, and years when a depleted IRA pays zero.
+export function seppSchedules(p,result,{year,selected,paper=false}={}){
+  const blocks=[]
+  for(const [i,a] of p.accounts.entries()){
+    if(a.type!=='sepp'||(year&&!year.accounts[i].seppMethod))continue
+    const active=r=>r.accounts[i].seppMethod
+    const months=result.months.filter(active)
+    const rows=year?months.filter(m=>m.year===year.year):result.years.filter(active)
+    if(!rows.length)continue
+    // In the release year subsequent discretionary draws belong to the
+    // account ledger. Match the estimator's last active balance here.
+    const close=new Map(months.map(m=>[m.year,m.accounts[i].balance]))
+    const title=accountLabel(p,i)+(year?' · '+year.year:'')
+    const headers=year?['Month','Opening']:['Year','Valuation','Factor','Full year']
+    headers.push('Due','Paid','Shortfall','End balance')
+    const cells=rows.map(r=>{
+      const d=r.accounts[i],label=year?shortMonth(r.date):r.year
+      const link=year?'data-open-period="'+r.date+'"':'data-guide="'+r.year+'"'
+      const row=[paper?label:'<button class="g-link" '+link+'>'+label+'</button>']
+      if(year)row.push(money(d.opening))
+      else{
+        row[0]+='<small>'+methods[d.seppMethod]+'</small>'
+        row.push(d.seppValuation===null?'—':money(d.seppValuation),factor(d),cash(d.seppAnnual))
+      }
+      return [...row,cash(d.seppDue),cash(d.sepp),present(d.seppGap)?'<b class="bad">'+cash(d.seppGap)+'</b>':'—',money(year?d.balance:close.get(r.year))]
+    })
+    const d=year?.accounts[i]
+    const quote=d?'<br><b>'+methods[d.seppMethod]+' · '+cash(d.seppAnnual)+' per full year</b>'+
+      (d.seppFactor===null?'':' · '+cash(d.seppValuation)+' valuation · Factor '+factor(d)):''
+    const empty=first(months,m=>m.accounts[i].seppDepleted)
+    const missed=first(months,m=>present(m.accounts[i].seppGap))
+    const alerts=[empty&&'Projected depletion in '+dateLabel(empty),missed&&'First payment shortfall in '+dateLabel(missed)].filter(Boolean)
+    const detail=assumptions(p,a)+quote+(alerts.length?'<br><b class="bad">'+alerts.join(' · ')+'</b>':'')
+    if(paper){
+      blocks.push('<h3>'+title+'</h3><p>'+detail+'</p>'+paperTable(headers,cells,[0]))
+      continue
+    }
+    const footer=d?`<tfoot><tr><th colspan="2" scope="row">Active months</th><td>${cash(d.seppDue)}</td><td>${cash(d.sepp)}</td><td>${cash(d.seppGap)}</td><td></td></tr></tfoot>`:''
+    const body=cells.map(([label,...values],j)=>`<tr class="${selected===rows[j]?'g-active':''}"><th scope="row">${label}</th>${values.map(v=>'<td>'+v+'</td>').join('')}</tr>`)
+    blocks.push('<section class="g-series"><h3>'+title+'</h3><p class="small muted">'+detail+'</p>'+scroll('72(t) schedule for '+title,headers,body,footer)+'</section>')
+  }
+  if(!blocks.length)return ''
+  const note='Due covers only active months in the projection. Paid is already included in gross withdrawals. End balances stop at the last active month. Verify payment dates and partial years before taking distributions.'
+  const rmd=p.accounts.some(a=>a.series?.method==='rmd'||a.series?.switchYear)?' The SEPP RMD method recalculates each year using the January opening balance when available, otherwise the recorded valuation.':''
+  if(paper)return '<h2 class="g-page">72(t) payment schedules</h2><p>'+note+rmd+'</p>'+blocks.join('')
+  return '<section class="guide panel">'+heading('72(t) payment schedules',year?'Select a month to review cash flow.':'Select a year to review individual payments.')+blocks.join('')+'<div class="g-foot muted">'+note+rmd+'</div></section>'
+}
 
 const switchDate=(p,result)=>p.split&&month(p.birth)+p.transition>month(p.retire)?first(result.months,r=>r.stage==='later'):null
 function milestones(p,result){
@@ -47,8 +121,13 @@ function milestones(p,result){
     [result.months.at(-1).date,'Plan ends']
   ]
   events.push([switchDate(p,result),'Later spending target begins'])
-  if(p.accounts.some(a=>a.type==='sepp')){
-    events.push([iso(Math.max(month(p.birth)+714,month(p.retire)+60)),'SEPP lock ends'])
+  for(const [i,a] of p.accounts.entries()){
+    if(a.type!=='sepp')continue
+    const dates=seriesDates(p,a)
+    events.push([iso(dates.start),a.name+' · SEPP begins'],
+      [iso(dates.unlock),a.name+' · Other draws modeled'],
+      [first(result.months,r=>r.accounts[i].seppDepleted),a.name+' · Projected depletion'])
+    if(a.series?.switchYear)events.push([a.series.switchYear+'-01',a.name+' · Switch to SEPP RMD method'])
   }
   return events.filter(([d])=>d && atDate(result,d)).sort((a,b)=>a[0].localeCompare(b[0]))
 }
@@ -80,7 +159,7 @@ function actionNotes(p,y,r,rows){
   if(y===undefined)throw Error('Select a modeled year.')
   if(y.year===+p.start.slice(0,4)&&!p.start.endsWith('-01'))warnings.push('This opening year omits earlier income and taxes.'+(y.rmd>0?' The RMD estimate uses the starting balance and assumes no earlier payments. Verify the prior December balance and actual distributions.':''))
   if(present(r.gap))warnings.push('Unfunded amount of '+money(r.gap)+'. Revisit spending or accessible funds before following this schedule.')
-  if(present(r.seppGap))warnings.push('The dedicated IRA pays '+money(r.seppGap)+' less than scheduled. Only amounts left uncovered after other withdrawals count as funding gaps. Verify the SEPP schedule separately.')
+  if(present(r.seppGap))warnings.push('SEPP payments fall '+cash(r.seppGap)+' below schedule. Only amounts left uncovered after other withdrawals count as funding gaps. Verify the SEPP schedule separately.')
   if(present(r.rmdGap))warnings.push('Required distributions fall short by '+money(r.rmdGap)+'. Check balances and timing.')
   if(y.magiExceeded)warnings.push(y.year+' ACA MAGI of '+money(y.tax.magi)+' exceeds the '+money(p.magi)+' target.')
   const active=rows.filter(m=>r===y||m===r)
@@ -95,14 +174,13 @@ function actionNotes(p,y,r,rows){
       if(i.end && m.date===i.end)events.push('Last payment from '+esc(i.name)+'.')
     }
     if(m.guard)events.push(guardText(m.guard))
+    p.accounts.forEach((a,i)=>{
+      if(a.series?.switchYear===m.year&&m.date.endsWith('-01'))events.push(accountLabel(p,i)+' switches to the SEPP RMD method. Recalculate each year.')
+    })
     if(present(m.rmd))events.push('This period includes '+money(m.rmd)+' in required minimum distributions (RMDs).')
     if(events.length)notes.push('<b>'+shortMonth(m.date)+'</b> · '+events.join(' '))
   }
   if(r!==y && !present(r.gap) && present(y.gap))warnings.push('A funding gap of '+money(y.gap)+' occurs in other months of '+y.year+'. Review the annual schedule.')
-  if(present(r.sepp)){
-    const expected=sum(p.accounts.filter(a=>a.type==='sepp'),a=>a.sepp)
-    notes.push('The 72(t) plan uses '+money(expected)+' per full year. Do not use rounded monthly figures as payment instructions. Verify exact annual amounts, dates and the final payment with the custodian.')
-  }
   if(r.accounts.some((a,i)=>p.accounts[i].type==='work'&&a.draw>0&&p.accounts[i].rule55) && active.some(m=>m.age<59.5))notes.push('Employer plan access assumes a qualifying separation and plan permission under the Rule of 55.')
   if(!r.retired)notes.push('Salary covers working expenses and wage tax outside this ledger. Account contributions are funded separately.')
   else if(r.retired<r.count)notes.push('Spending covers '+r.retired+' retired month'+(r.retired===1?'':'s')+'. Earnings and working expenses stay outside this ledger.')
@@ -184,7 +262,7 @@ export function renderGuide(root,p,result,year){
     const r=m||y
     root.innerHTML=`<div class="guide stack">
       ${periodControls(p,result,y,m,rows)}${actionNotes(p,y,r,rows)}${cashLedger(p,y,r,rows)}
-      ${accounts(p,r)}${schedule(y,rows,m)}
+      ${seppSchedules(p,result,{year:y,selected:m})}${accounts(p,r)}${schedule(y,rows,m)}
       <div class="g-nav"><span class="muted small">Review account restrictions and tax rules before moving money.</span>
       ${nav('balances','Account balances')}${nav('rules','Withdrawal rules')}${nav('taxes','Tax analysis')}</div></div>`
     bindYears(root,y,(next,sel)=>{
@@ -226,6 +304,7 @@ function taxDetail(p,result,y){
         ${item('Including ordinary brokerage income',y.ordinaryYield,'g-sub')}
         ${item('Including salary',y.salary,'g-sub')}
         ${item('Including pretax withdrawals',pretax,'g-sub')}
+        ${present(y.sepp)?line('SEPP portion of pretax withdrawals',cash(y.sepp),'g-sub'):''}
         ${item('Including taxable pension and other payments',taxableIncome,'g-sub')}
         ${line('Long-term gains and qualified dividends',money(y.gains))}
         ${item('Including qualified dividends',y.qualifiedYield,'g-sub')}
@@ -249,6 +328,7 @@ function taxDetail(p,result,y){
     </div>
     ${y.interest>.005?`<div class="g-foot small"><b>Cash reserve interest</b> · ${money(y.interest)} earned, ${money(y.paidInterest)} paid out, ${money(y.interest-y.paidInterest)} routed to reserves. Estimated extra tax of <b>${money(y.interestTax)}</b> leaves ${money(y.interest-y.interestTax)} after tax. This isolates the change in combined tax with all other income and withdrawals held constant. The tax is already included above.</div>`:''}
     <div class="g-foot small">ACA modified adjusted gross income (MAGI) of <b>${money(t.magi)}</b> includes ${money(y.ss-t.taxableSS)} of untaxed Social Security. ${y.count<12?'This partial year excludes income outside the projection.':''}</div>
+    ${present(y.seppGap)?`<div class="g-foot small bad">A SEPP shortfall of ${cash(y.seppGap)} is excluded from income. Only modeled payments received count toward pretax withdrawals.</div>`:''}
   </section>${summary}`
 }
 
@@ -310,7 +390,7 @@ function planPrint(p,result){
       esc(a.name),accountTypes[a.type],money(a.balance),money(a.contribution),a.type==='cash'?'—':pct(a.growth),pct(a.yield),
       ({cash:money(a.floor)+' floor, interest '+(a.payout?'paid out':'held'),brokerage:money(a.basis)+' basis · '+pct(a.ordinaryPct)+' ordinary, '+pct(a.rocPct)+' return of capital, '+pct(100-(a.ordinaryPct+a.rocPct))+' qualified',ira:'Age 59½',
       work:a.rule55&&+p.retire.slice(0,4)>=+p.birth.slice(0,4)+55?'Rule of 55 assumed':'Retirement and 59½',roth:money(a.basis)+' basis, first year '+a.firstYear,
-      sepp:money(a.sepp)+'/yr until '+dateLabel(iso(Math.max(month(p.birth)+714,month(p.retire)+60)-1))})[a.type]
+      sepp:a.type==='sepp'?seppTerms(p,a):''})[a.type]
     ]),[0,1,6]):'<p>No accounts.</p>'}
     ${p.incomes.length?'<h2>Income schedule</h2>'+paperTable(['Source','Type','Monthly','Start','End','COLA','Taxable'],p.incomes.map(a=>[esc(a.name),incomeTypes[a.type],money(a.amount),dateLabel(a.start),dateLabel(a.end),pct(a.cola),a.type==='ss'?'Calculated':pct(a.taxable)]),[0,1]):''}
     ${p.expenses.length?'<h2>Additional spending</h2>'+paperTable(['Expense','Monthly','Start','End','Annual increase'],p.expenses.map(a=>[esc(a.name),money(a.amount),dateLabel(a.start),dateLabel(a.end),pct(a.cola)]),[0]):''}
@@ -357,6 +437,7 @@ export function printGuide(p,result){
     <h2>Reading the annual schedules</h2>
     <p>Use the monthly schedule in the app for timing. Gross withdrawals include RMDs, 72(t) payments and surplus cash draws. Never add those again. Interest is taxed as earned, including amounts held in cash. Tax reserves exclude taxes covered by wages.</p>
     <p>Before age 59½, verify employer exceptions and Roth basis. Changing a 72(t) schedule can cause retroactive additional tax and interest. Values round to whole dollars. Do not use rounded figures for 72(t) payments. Verify exact annual amounts and timing with the custodian, and review valuations with a qualified professional.</p>
+    ${seppSchedules(p,result,{paper:true})}
     <h2 class="g-page">Annual cash flow</h2>
     <p>Income includes pension, Social Security and other payments. Yield includes only cash interest and brokerage payouts paid out. Working expenses and salary are outside the cash flow. Asterisks identify partial years.</p>
     ${paperTable(['Year','Income','Yield','Draws','Spending','Tax reserve','Saved','Gap','End balance'],

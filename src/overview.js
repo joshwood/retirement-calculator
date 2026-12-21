@@ -7,8 +7,8 @@ export const risk=x=>x.firstGap
 export function status(p,x){
   const f=risk(x)
   const empty=!x.months.some(m=>m.spending>.005)
-  const alert=x.firstSeppShortfall
-  const sepp=alert?`<button class="tag badtag" data-guide="${alert.date}">SEPP shortfall · ${dateLabel(alert.date)}</button>`:''
+  const alert=x.firstSeppShortfall||x.firstSeppDepletion
+  const sepp=alert?`<button class="tag badtag" data-guide="${alert.date}">SEPP ${x.firstSeppShortfall?'shortfall':'depletion'} · ${dateLabel(alert.date)}</button>`:''
   return sepp+(empty&&!f?'<button class="tag" data-nav="spending">Set spending</button>':f?`<button class="tag badtag" data-guide="${f.year}">${icon('alert',15)} Gap in ${dateLabel(f.date)}</button>`:`<span class="tag">${icon('check',16)} Funded to age ${p.endAge}</span>`)
 }
 export const metric=(label,value,detail,symbol)=>`<div class="stat"><div>${symbol?icon(symbol,17):''}${label}</div><strong>${value}</strong><span>${detail}</span></div>`
@@ -32,9 +32,11 @@ export function renderOverview(root,p,x){
     const f=risk(x)
     notices.push(`<div class="warn between"><span><b>${dateLabel(f.date)}</b> · ${f.gap>.005?money(f.gap)+' unfunded'+(f.balance>0?' with '+money(f.balance)+' remaining in restricted or protected balances.':'.'):'Required payments fall short.'} Review available accounts and spending.</span><button class="btn" data-guide="${f.year}">Review year</button></div>`)
   }
-  if(x.firstSeppShortfall){
-    const m=x.firstSeppShortfall
-    notices.push(`<div class="warn between"><span><b>SEPP schedule shortfall · ${dateLabel(m.date)}</b> · The dedicated IRA pays ${money(m.seppGap)} less than scheduled that month. ${x.firstGap?'Any unfunded spending is shown separately.':'Other funds cover all spending and taxes.'}</span><button class="btn" data-guide="${m.date}">Check payment</button></div>`)
+  if(x.firstSeppShortfall||x.firstSeppDepletion){
+    const m=x.firstSeppShortfall,d=x.firstSeppDepletion
+    const missed=m?`<b>SEPP schedule shortfall · ${dateLabel(m.date)}</b> · Payments fall ${money(m.seppGap)} below schedule that month. ${x.firstGap?'Any unfunded spending is shown separately.':'Other funds cover all spending and taxes.'}`:''
+    const depleted=d?`<b>Projected SEPP depletion · ${dateLabel(d.date)}</b> · A dedicated IRA runs out during its series. Review future payments.`:''
+    notices.push(`<div class="warn between"><span>${[missed,depleted].filter(Boolean).join('<br>')}</span><button class="btn" data-guide="${(m||d).date}">Check payment</button></div>`)
   }
   if(!p.accounts.length&&!p.incomes.length)notices.push('<div class="note between">Start with your timeline, then add the accounts that will fund retirement.<button class="btn" data-nav="timeline">Edit timeline</button></div>')
   const magi=x.years.filter(y=>y.magiExceeded)

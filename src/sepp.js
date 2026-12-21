@@ -1,4 +1,5 @@
 import {compareSepp,initialSeppInputs,projectedValuation} from './sepp/compare.js'
+import {mountStrategy} from './seppPlan.js'
 import {rateWindow} from './sepp/rules.js'
 import {iso,month} from './model.js'
 import {dateLabel,esc,icon} from './ui.js'
@@ -76,7 +77,7 @@ export function seppMarkup(state, accounts) {
         </details>
       </div>
       <button type="button" class="btn primary sp-jump" data-results>View comparison ${icon('down',16)}</button>
-      <footer>${icon('shield',17)}<span>Estimates only. Your plan stays unchanged.</span></footer>
+      <footer>${icon('shield',17)}<span>Your plan stays unchanged until you apply a schedule.</span></footer>
     </form>
     <section class="sepp-results" aria-label="SEPP results">
       <div data-summary tabindex="-1" aria-live="polite" aria-atomic="true"></div>
@@ -88,9 +89,11 @@ export function seppMarkup(state, accounts) {
           <div data-math></div>
         </details>
       </div>
+      <div class="between wrap"><button type="button" class="btn" data-print-quote>${icon('print',16)} Print estimate</button>
+        <button type="button" class="btn primary" data-schedule>Preview payment schedule ${icon('down',16)}</button></div>
       <div class="sp-guidance">${icon('info',17)}<p>Review the valuation, exact dates and distribution schedule with a tax professional before starting. Changes during the restricted period can trigger additional tax and interest.</p></div>
     </section>
-  </div>`
+  </div><section class="panel pad stack sp-plan" data-strategy hidden aria-label="Payment schedule"></section>`
 }
 
 function timeline(state, quote) {
@@ -179,21 +182,29 @@ function dollars(text) {
   return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?$/.test(clean) ? Number(clean.replaceAll(',','')) : NaN
 }
 
-export function renderSepp(root, plan, projection) {
+export function renderSepp(root, plan, projection, apply, print, index) {
   const state = initialSeppInputs(plan, projection)
   const accounts = plan.accounts.map((a, index) => ({...a,index}))
     .filter(a=>['ira','sepp'].includes(a.type))
-  const initial = accounts.find(a=>a.type==='sepp') ?? accounts[0]
+  const initial = accounts.find(a=>a.index===index) ?? accounts.find(a=>a.type==='sepp') ?? accounts[0]
+  const saved = initial?.series
+  if (initial) {
+    state.balance = projectedValuation(projection,initial.index,plan.retire)
+    if (initial.type==='sepp') state.payment = initial.sepp
+    if (saved) Object.assign(state,{solveFor:'payment',balance:saved.valuation,rate:saved.rate??5,
+      table:saved.table,beneficiaryBirthMonth:saved.beneficiaryBirthMonth,firstPaymentMonth:saved.firstPaymentMonth})
+  }
   if (!initial) state.balance = NaN
   root.innerHTML = seppMarkup(state, accounts)
   const select = selector => root.querySelector(selector)
   const form = select('.sepp-inputs'), fields = form.elements
   const results = select('[data-methods]'), explanation = select('[data-math]')
-  let selected = 'amortization'
+  const strategy = mountStrategy(root,plan,projection,accounts,initial,apply,print)
+  let selected = saved?.method ?? 'amortization'
   let lastMonth, annualGoal = state.payment
-  if (initial) fields.source.value = String(initial.index)
+  if (initial && !saved) fields.source.value = String(initial.index)
   document.getElementById('sepp-reset').onclick = () => {
-    renderSepp(root, plan, projection)
+    renderSepp(root, plan, projection,apply,print,index)
     select('[aria-pressed=true]').focus()
   }
 
@@ -206,9 +217,11 @@ export function renderSepp(root, plan, projection) {
 
   function syncRates() {
     if (lastMonth !== state.firstPaymentMonth) {
+      const restore = !lastMonth && saved?.firstPaymentMonth===state.firstPaymentMonth
       lastMonth = state.firstPaymentMonth
       select('[data-rate-months]').innerHTML = rateFields(lastMonth)
-      fields.allowAssumption.checked = false
+      fields.allowAssumption.checked = restore && saved.allowAssumption
+      if (restore) for (const entry of saved.suppliedRates) fields.namedItem(entry.month).value = entry.rate
     }
     state.suppliedRates = Array.from(form.querySelectorAll('[data-manual]'))
       .filter(e=>e.value !== '' || e.validity.badInput)
@@ -276,6 +289,7 @@ export function renderSepp(root, plan, projection) {
     results.innerHTML = methodResults(state,rows,selected)
     explanation.innerHTML = detailsFor(state,q)
     select('.sp-math').hidden = !q
+    strategy(state,q,q?estimateReport(state,q,rows):'',fields.source?.value)
     if (focusMethod) results.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
   }
 
@@ -341,4 +355,19 @@ export function renderSepp(root, plan, projection) {
     update(true)
   }
   update()
+}
+
+function estimateReport(state,q,rows) {
+  const timing = Math.max(month(q.firstPaymentMonth)+60,month(state.birthMonth)+714)
+  return `<h1>72(t) payment estimate</h1>
+    <p>${names[q.method]} · ${basis[q.table]} · Born ${state.birthMonth}${q.table==='joint'?' · Beneficiary born '+state.beneficiaryBirthMonth:''}</p>
+    <p>First distribution ${dateLabel(q.firstPaymentMonth)} · Estimated release ${dateLabel(iso(timing))}</p>
+    <h2>${headings[state.solveFor]} · ${amountText(state.solveFor,q)}</h2>
+    <p>IRA valuation ${cash(q.balance)} · Annualized gross ${cash(q.payment)} · Monthly average ${cash(q.payment/12)}</p>
+    <table><thead><tr><th>Method</th><th>${headings[state.solveFor]}</th></tr></thead><tbody>
+      ${rows.map(row=>`<tr><td>${names[row.method]}${row.method==='rmd'?' (first year)':''}</td><td>${row.quote?amountText(state.solveFor,row.quote):esc(row.error)}</td></tr>`).join('')}
+    </tbody></table>
+    <h2>Calculation and assumptions</h2>${detailsFor(state,q)}
+    ${q.window?`<p>Annual 120% mid-term rates · ${q.window.months.map(m=>`${m.month} ${m.rate===null?'unavailable':rateLabel(m.rate)}${m.manual?' (unverified manual entry)':m.ruling?' (Rev. Rul. '+m.ruling+')':''}`).join(' · ')}</p>`:''}
+    <p>Illustration only. Verify the account balance, tax treatment, schedule and release date before taking any distribution. An improper modification may trigger retroactive tax and interest.</p>`
 }
