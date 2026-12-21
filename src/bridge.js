@@ -1,4 +1,3 @@
-import {illustration} from './sepp.js'
 import {esc,money,dateLabel,icon} from './ui.js'
 import {month,iso} from './model.js'
 import {ageAt,metric,risk} from './overview.js'
@@ -37,6 +36,11 @@ function bridge(p,x){
   <div class="${gap?'warn':'note'} between"><div>${early.length?`<b>${dateLabel(p.retire)} through ${dateLabel(early.at(-1).date)}</b> · ${money(sum(early,m=>m.spending))} of spending and ${money(sum(early,m=>m.taxes))} in tax reserves.${gap?' Review the first gap before relying on this plan.':''}`:'Your retirement starts at or after 59½. Employer plans and Roth earnings can still have restrictions.'}</div>
   <button class="btn" data-guide="${gap?.date||p.retire}">${icon('list',16)} ${gap?'Inspect gap':'First month'}</button></div>
   ${x.firstSeppShortfall?`<div class="warn">SEPP distributions fall below schedule in ${dateLabel(x.firstSeppShortfall.date)}. Only uncovered spending and taxes count toward the bridge gap. <button class="textbtn" data-guide="${x.firstSeppShortfall.date}">Review payment</button></div>`:''}
+  <section class="panel pad between">
+    <div><h2>Plan 72(t) withdrawals</h2>
+    <p class="small muted">Compare income, required IRA balances and interest rates without changing your plan.</p></div>
+    <button class="btn primary" data-nav="sepp">${icon('calculator',16)} Open SEPP planner</button>
+  </section>
   <section class="panel pad stack"><div class="between"><h2>Access at retirement</h2><button class="btn" data-nav="accounts">${icon('wallet',16)} Edit accounts</button></div>
   ${table(['Account','Opening balance','Available','Draws before 59½','Access terms'],rows)}
   <p class="small muted">Available means discretionary access at the start of ${dateLabel(p.retire)}. Draws include 72(t) distributions. Interest and brokerage distributions paid directly to spending are separate. Check exact dates before using funds. The modeled 59½ month is ${dateLabel(iso(normal))}.${p.split&&p.transition!==714?' Your spending transition does not change these access dates.':''}</p></section>
@@ -52,8 +56,7 @@ export function renderBridge(root,p,x,apply){
     <p class="small muted">Compare the whole plan with earlier or later retirement. The monthly starting budget stays in retirement dollars. Contributions, wages, SEPP start and assumed separation follow retirement. Pensions, benefits and extra expenses keep their calendar dates.</p>
     <form id="dates" class="inlinefields" autocomplete="off"><label>Test month<input name="trial" type="month" placeholder="YYYY-MM" required min="${p.start}" max="${x.months.at(-1).date}" value="${p.retire}"></label><button class="btn primary">Test date</button></form>
     <div id="alternatives"></div><p class="small muted">Use Timeline to check eligibility and calendar dates before committing to an actual retirement. A SEPP amount must be reverified if the start date changes.</p>
-    </section><div id="illustration" class="illustration"></div></div>`
-  illustration(root.querySelector("#illustration"),p,x)
+    </section></div>`
   const rows=x.years.filter(y=>y.retired)
   const series=[['Total balance',rows.map(r=>r.balance),colors[0]],['Accessible',rows.map(r=>r.accessible),colors[1],true]]
   graph(root.querySelector('.plot'),rows,series)
