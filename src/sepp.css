@@ -17,7 +17,17 @@
 .sepp-mode button:hover{background:#eff7f6}
 .sepp-mode button[aria-pressed=true]{background:var(--teal);color:white;border-radius:7px;margin:-1px;border:0}
 .sepp-mode button[aria-pressed=true]+button{border-left-color:transparent}
-.sepp-goal,.sepp-balance,[data-fixed-rate]{display:grid;gap:7px;min-width:0}
+.sepp-goal,.sepp-balance,.sp-basis,[data-fixed-rate]{display:grid;gap:7px;min-width:0}
+.sp-caption{display:flex;align-items:center;gap:4px}
+.sp-help{position:relative;display:inline-flex;flex:none;margin-block:-3px}
+.sp-help button{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--teal)}
+.sp-help button:is(:hover,:focus-visible),.sp-help:has([role=tooltip]:not([hidden])) button{background:var(--soft)}
+.sp-help [role=tooltip]{
+  position:fixed;z-index:20;width:min(320px,calc(100vw - 24px));padding:12px 15px;
+  background:var(--navy);color:white;border-radius:8px;box-shadow:0 5px 18px #102c4433;
+  text-align:left;font-size:.875rem;font-weight:400;line-height:1.5;overflow:auto
+}
+.sp-help [role=tooltip] strong{color:#a9f1dd}
 .sepp-goal .seg button{font-size:.78rem;padding:3px 8px}
 .sp-currency,.sp-percent{position:relative;display:flex;align-items:center}
 .sp-currency input{height:49px;font-size:1.35rem;font-weight:550;padding-left:31px;letter-spacing:-.02em}
@@ -80,20 +90,26 @@
   width:100%;border:1px solid var(--line);border-radius:8px;
   padding:13px 16px;text-align:left;align-items:center;min-width:0
 }
-.sp-method:hover{border-color:#7baea7;background:#f8fcfb}
-.sp-method[aria-pressed=true]{background:#f0faf7;border-color:#15917f;box-shadow:inset 0 0 0 .5px #15917f}
+.sp-method{position:relative}
+/* The selection button covers the card. The adjacent help button stays independent. */
+.sp-select{font-weight:600;text-align:left}
+.sp-select::after{content:"";position:absolute;inset:0;border-radius:8px}
+.sp-select:focus-visible{outline:none}
+.sp-select:focus-visible::after{outline:3px solid #299389;outline-offset:3px}
+.sp-method:has(.sp-select:hover){border-color:#7baea7;background:#f8fcfb}
+.sp-method:has([aria-pressed=true]){background:#f0faf7;border-color:#15917f;box-shadow:inset 0 0 0 .5px #15917f}
 .sp-radio{display:grid;place-items:center;border:1.5px solid #b4c4ce;border-radius:50%;width:18px;height:18px}
-.sp-method[aria-pressed=true] .sp-radio{background:var(--teal);border-color:var(--teal);color:#fff}
+.sp-method:has([aria-pressed=true]) .sp-radio{background:var(--teal);border-color:var(--teal);color:#fff}
 .sp-radio svg{stroke-width:2.7}
 .sp-method-label{display:grid;gap:2px}
-.sp-method-label strong,.sp-unavailable strong{font-size:.95rem}
-.sp-method-label span,.sp-unavailable span{color:var(--muted);font-size:.79rem}
+.sp-select,.sp-unavailable .sp-caption>strong{font-size:.95rem}
+.sp-method-label>span,.sp-unavailable>span{color:var(--muted);font-size:.79rem}
 .sp-method b{font-size:clamp(1rem,1.33vw,1.24rem);letter-spacing:-.02em;overflow-wrap:anywhere}
-.sp-method[aria-pressed=true] b{color:#066c5f}
+.sp-method:has([aria-pressed=true]) b{color:#066c5f}
 .sp-track{grid-column:2/-1;background:#e8eef2;display:block;height:6px;border-radius:6px;overflow:hidden}
 .sp-track span{height:100%;display:block;border-radius:inherit;background:#7896ac}
-.sp-method[aria-pressed=true] .sp-track{background:#d7eae6}
-.sp-method[aria-pressed=true] .sp-track span{background:#139580}
+.sp-method:has([aria-pressed=true]) .sp-track{background:#d7eae6}
+.sp-method:has([aria-pressed=true]) .sp-track span{background:#139580}
 .sp-unavailable{grid-template-columns:1fr;gap:4px;background:#f8fafb;color:var(--muted)}
 .sp-math{border-top:1px solid var(--line)}
 .sp-math summary{font-size:.89rem;padding:15px 0;gap:9px}
@@ -113,7 +129,7 @@
   .sepp-layout{grid-template-columns:minmax(0,1fr)}
   .sepp-inputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 20px}
   .sepp-inputs>*{grid-column:1/-1}
-  .sepp-inputs .sp-dates,.sepp-inputs>label{grid-column:auto}
+  .sepp-inputs .sp-dates,.sepp-inputs>label,.sepp-inputs .sp-basis{grid-column:auto}
   .sepp-inputs footer{padding-top:10px}
 }
 @media(max-width:680px){
@@ -122,8 +138,8 @@
   .sepp-goal .between{flex-wrap:nowrap;gap:6px}
   .sepp-goal .seg button{padding-inline:6px}
   .sp-method{grid-template-columns:18px minmax(0,1fr) auto;gap:7px}
-  .sp-method-label strong,.sp-unavailable strong{font-size:.89rem}
-  .sp-method-label span{font-size:.755rem}
+  .sp-select,.sp-unavailable .sp-caption>strong{font-size:.89rem}
+  .sp-method-label>span{font-size:.755rem}
   .sp-method b{max-width:125px;text-align:right}
   .sp-hero{padding:18px}
   .sp-timing{gap:10px}
