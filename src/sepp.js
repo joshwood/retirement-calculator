@@ -15,6 +15,79 @@ export function amortized(age,balance,rate,goal){
 }
 
 const names = {amortization:'Fixed amortization', annuitization:'Fixed annuitization', rmd:'RMD method'}
+const helpText = {
+  basis:'<strong>Single life</strong> uses your age. <strong>Uniform lifetime</strong> assumes a beneficiary ten years younger and uses only your age. <strong>Joint and last survivor</strong> uses your age and your designated beneficiary’s age. A longer life expectancy generally lowers the payment for the same balance.',
+  rate:'This rate sets the fixed payment. A higher rate means a smaller IRA can fund the same income goal. Your investment return is separate. See Rate limits &amp; sources for the ceiling that applies to your start month.',
+  amortization:'This method spreads the IRA balance over the IRS life expectancy period using your chosen interest rate. The annual payment stays fixed. The life expectancy period is separate from how long you must take payments.',
+  annuitization:'This method uses IRS survival probabilities and your chosen interest rate to calculate a fixed annual payment. It uses annuity math without requiring you to buy an annuity.',
+  rmd:'The required minimum distribution (RMD) method divides the IRA balance, generally from the previous December 31, by that year’s life expectancy factor. Payments can rise or fall, so the income goal applies only to year one.'
+}
+
+function help(key, label = names[key]) {
+  return `<span class="sp-help">
+    <button type="button" aria-label="About ${label}" aria-describedby="sp-tip-${key}">${icon('info',17)}</button>
+    <span role="tooltip" id="sp-tip-${key}" hidden>${helpText[key]}</span>
+  </span>`
+}
+
+// Delegate to the layout because the method rows are replaced on each estimate.
+function bindHelp(layout) {
+  let active, pinned, listeners
+  function close() {
+    if (!active) return
+    active.querySelector('[role=tooltip]').hidden = true
+    listeners.abort()
+    active = null
+    pinned = false
+  }
+  function show(item) {
+    if (item === active) return
+    close()
+    active = item
+    const tip = item.querySelector('[role=tooltip]')
+    tip.hidden = false
+    function position() {
+      const rect = item.getBoundingClientRect()
+      const top = document.getElementById('bar').offsetHeight
+      if (!item.isConnected || rect.bottom<=top || rect.top>=window.innerHeight) return close()
+      const centered = rect.left + (rect.width-tip.offsetWidth)/2
+      const roomAbove = rect.top-top-8, roomBelow = window.innerHeight-rect.bottom-12
+      tip.style.maxHeight = Math.max(roomAbove,roomBelow)+'px'
+      const above = roomAbove >= tip.offsetHeight
+      tip.style.left = Math.max(12,Math.min(centered,document.documentElement.clientWidth-tip.offsetWidth-12))+'px'
+      tip.style.top = (above ? rect.top-tip.offsetHeight : rect.bottom)+'px'
+    }
+    listeners = new AbortController()
+    const {signal} = listeners
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')close()},{signal})
+    document.addEventListener('pointerdown',e=>{if(!item.contains(e.target))close()},{signal})
+    window.addEventListener('resize',position,{signal})
+    window.addEventListener('scroll',position,{signal})
+    position()
+  }
+  layout.addEventListener('pointerover',e=>{
+    const item = e.target.closest('.sp-help')
+    if (item && e.pointerType!=='touch' && !item.contains(e.relatedTarget)) show(item)
+  })
+  layout.addEventListener('pointerout',e=>{
+    if (active && !pinned && active.contains(e.target) && !active.contains(e.relatedTarget) &&
+        !active.contains(document.activeElement)) close()
+  })
+  layout.addEventListener('focusin',e=>{
+    const item = e.target.closest('.sp-help')
+    if (item) show(item)
+  })
+  layout.addEventListener('focusout',e=>{if(active?.contains(e.target))close()})
+  layout.addEventListener('click',e=>{
+    const item = e.target.closest('.sp-help button')?.parentElement
+    if (!item) return
+    if (active===item && pinned) return close()
+    show(item)
+    pinned = true
+  })
+  return close
+}
+
 const headings = {balance:'Required IRA balance', payment:'Annual gross income', rate:'Required interest rate'}
 const basis = {single:'Single life', uniform:'Uniform lifetime', joint:'Joint and last survivor'}
 const usd = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'})
@@ -56,14 +129,15 @@ export function seppMarkup(state, accounts) {
         <label>Birth month<input type="month" placeholder="YYYY-MM" name="birthMonth" value="${safeMonth(state.birthMonth)}"></label>
         <label>First payment<input type="month" placeholder="YYYY-MM" name="firstPaymentMonth" value="${safeMonth(state.firstPaymentMonth)}"></label>
       </div>
-      <label>Life expectancy basis
-        <select name="table">${Object.entries(basis).map(([value,label])=>`<option value="${value}" ${state.table===value?'selected':''}>${label}</option>`).join('')}</select>
-      </label>
+      <div class="sp-basis">
+        <div class="sp-caption"><label for="sp-basis">Life expectancy basis</label>${help('basis','life expectancy basis')}</div>
+        <select id="sp-basis" name="table">${Object.entries(basis).map(([value,label])=>`<option value="${value}" ${state.table===value?'selected':''}>${label}</option>`).join('')}</select>
+      </div>
       <label data-beneficiary>Designated beneficiary’s birth month
         <input type="month" name="beneficiaryBirthMonth" placeholder="YYYY-MM" value="${safeMonth(state.beneficiaryBirthMonth)}">
       </label>
       <div data-fixed-rate>
-        <label for="sp-rate">Interest rate for fixed methods</label>
+        <div class="sp-caption"><label for="sp-rate">Interest rate for fixed methods</label>${help('rate','interest rate for fixed methods')}</div>
         <div class="sp-rate-row"><div class="sp-percent"><input id="sp-rate" type="number" name="rate" step="any" min="0" max="100" value="${state.rate}"><span>%</span></div>
           <button class="btn" type="button" data-max>Use max</button>
         </div>
@@ -152,17 +226,23 @@ export function methodResults(state, rows, current) {
   return rows.map(({method, quote, error, range}) => {
     const checked = current === method
     const hint = range ? `Available annual income ranges from ${cash(range[0])} to ${cash(range[1])}.` : error
-    if (!quote) return `<div class="sp-unavailable"><strong>${names[method]}</strong><span>${esc(hint)}</span></div>`
+    if (!quote) return `<div class="sp-unavailable"><div class="sp-caption"><strong>${names[method]}</strong>${help(method)}</div><span>${esc(hint)}</span></div>`
     const source = {manual:' · Manual rate',hypothetical:' · Hypothetical rate'}[quote.rateSource] ?? ''
     const description = quote.annualRecalculation ? 'First year only · recalculated annually'
       : key === 'rate' ? 'Fixed annual payment' : `Fixed payment · ${rateLabel(quote.rate)} interest`
     const bar = max > 0 ? 100 * quote[key] / max : 0
-    return `<button class="sp-method" data-method="${method}" type="button" aria-pressed="${checked}">
+    return `<div class="sp-method">
         <span class="sp-radio">${checked?icon('check',13):''}</span>
-        <span class="sp-method-label"><strong>${names[method]}</strong><span>${description}${source}</span></span>
-        <b>${amountText(key,quote)}</b>
+        <div class="sp-method-label">
+          <div class="sp-caption">
+            <button class="sp-select" data-method="${method}" type="button" aria-pressed="${checked}" aria-describedby="sp-desc-${method} sp-value-${method}">${names[method]}</button>
+            ${help(method)}
+          </div>
+          <span id="sp-desc-${method}">${description}${source}</span>
+        </div>
+        <b id="sp-value-${method}">${amountText(key,quote)}</b>
         <span class="sp-track" aria-hidden="true"><span style="width:${bar}%"></span></span>
-      </button>`
+      </div>`
   }).join('')
 }
 
@@ -198,6 +278,7 @@ export function renderSepp(root, plan, projection, apply, print, index) {
   root.innerHTML = seppMarkup(state, accounts)
   const select = selector => root.querySelector(selector)
   const form = select('.sepp-inputs'), fields = form.elements
+  const closeHelp = bindHelp(select('.sepp-layout'))
   const results = select('[data-methods]'), explanation = select('[data-math]')
   const strategy = mountStrategy(root,plan,projection,accounts,initial,apply,print)
   let selected = saved?.method ?? 'amortization'
@@ -254,6 +335,7 @@ export function renderSepp(root, plan, projection, apply, print, index) {
   }
 
   function update(focusMethod = false) {
+    closeHelp()
     select('.sepp-goal').hidden = state.solveFor==='payment'
     select('.sepp-balance').hidden = state.solveFor==='balance'
     select('[data-fixed-rate]').hidden = state.solveFor==='rate'
@@ -323,7 +405,7 @@ export function renderSepp(root, plan, projection, apply, print, index) {
   })
   form.onclick = event => {
     const btn = event.target.closest('button')
-    if (!btn) return
+    if (!btn || btn.closest('.sp-help')) return
     if (btn.hasAttribute('data-results')) {
       select('[data-summary]').focus({preventScroll:true})
       select('[data-summary]').scrollIntoView({block:'start'})

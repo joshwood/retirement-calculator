@@ -21,8 +21,9 @@ const pages={
   timeline:['calendar','Timeline'],accounts:['wallet','Accounts'],income:['bank','Income'],spending:['pie','Spending'],rules:['sliders','Withdrawal rules'],
   methods:['book','How it works']
 }
-const editors=['timeline','accounts','income','spending','rules']
-const workspace=Object.keys(pages).filter(k=>!editors.includes(k)&&k!=='methods')
+const planInputs=['timeline','accounts','sepp','income','spending','rules']
+const editors=planInputs.filter(k=>k!=='sepp')
+const workspace=Object.keys(pages).filter(k=>!planInputs.includes(k)&&k!=='methods')
 let plan=examples[0].plan,result=project(plan),page='overview',pin=null,undo=[],redo=[],timer,dirty=false
 const btn=(act,symbol,label,cls='btn')=>`<button class="${cls}" data-do="${act}">${icon(symbol,17)}<span>${label}</span></button>`
 const menuItem=(act,symbol,label,sub)=>`<button class="menuitem" data-do="${act}">${icon(symbol,22)}<div><b>${label}</b><span>${sub}</span></div></button>`
@@ -79,7 +80,7 @@ function shell(){
   const links=ids=>ids.map(id=>`<button class="navbtn" data-nav="${id}" ${page===id?'aria-current="page"':''}>${icon(pages[id][0],18)}${pages[id][1]}${['accounts','income'].includes(id)?'<span>'+(id==='accounts'?plan.accounts.length:plan.incomes.length)+'</span>':''}</button>`).join('')
   nav.classList.remove('open')
   nav.innerHTML=`<div class="navtitle">Workspace</div>${links(workspace)}
-  <div class="navtitle">Plan inputs</div>${links(editors)}
+  <div class="navtitle">Plan inputs</div>${links(planInputs)}
   <div class="navbottom"><div><button class="navbtn" data-do="examples">${icon('layers')}Example plans<span>${examples.length}</span></button>${links(['methods'])}</div></div>`
   const heading=el('heading')
   const report=['guide','overview','taxes','balances'].includes(page)
